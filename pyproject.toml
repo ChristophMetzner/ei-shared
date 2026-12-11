@@ -1,0 +1,44 @@
+[project]
+name = "ei-shared"
+version = "0.1.0"
+description = "Shared simulation layer for the E/I thesis portfolio"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Christoph Metzner" }]
+requires-python = "==3.11.*"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "pandas>=2.1",
+    "pyarrow>=15",
+    "hydra-core>=1.3",
+    "hydra-joblib-launcher>=1.2",
+    "mlflow>=2.14",
+]
+
+[project.optional-dependencies]
+sim = ["neurolib>=0.6", "specparam"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "pre-commit>=3.7", "ipykernel>=6.29", "nbstripout>=0.7"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ei_shared"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "NPY"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

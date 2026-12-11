@@ -1,0 +1,29 @@
+# Main config. Override anything on the command line, e.g. `seed=3 paths=cluster`.
+# The empty groups (sim, features, model, cv) are filled after the kick-off
+# session, where the virtual-subject schema, priors and feature definitions are fixed.
+defaults:
+  - paths: laptop
+  - task: example
+  - sim: none
+  - features: none
+  - model: none
+  - cv: none
+  - _self_
+
+project_id: shared
+seed: 0
+output_file: null   # default: <results_dir>/<task>/seed<seed>.parquet
+
+tracking:
+  enabled: true
+  # Local MLflow store: <dir>/mlflow.db and <dir>/artifacts/. Browse with
+  #   uvx mlflow ui --backend-store-uri sqlite:///results/mlflow/mlflow.db
+  dir: ${paths.results_dir}/mlflow
+  experiment: ${project_id}-${task.name}
+
+hydra:
+  run:
+    dir: ${paths.results_dir}/hydra/${now:%Y-%m-%d_%H-%M-%S}
+  sweep:
+    dir: ${paths.results_dir}/hydra/multirun_${now:%Y-%m-%d_%H-%M-%S}
+    subdir: ${hydra.job.num}

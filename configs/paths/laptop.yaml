@@ -1,0 +1,4 @@
+# Paths on a laptop. Data never live inside the repository's git history:
+# data/ and results/ are git-ignored. Set DATA_ROOT to keep data elsewhere.
+data_root: ${oc.env:DATA_ROOT,data}
+results_dir: ${oc.env:RESULTS_DIR,results}

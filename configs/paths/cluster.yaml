@@ -1,0 +1,5 @@
+# Paths on the HPC cluster. Both variables must be set (e.g. in ~/.bashrc or the
+# sbatch script). Restricted data (SRPBS, Cam-CAN, NDA cohorts) stay on approved
+# institutional storage: point DATA_ROOT there, never copy them into the repo.
+data_root: ${oc.env:DATA_ROOT}
+results_dir: ${oc.env:RESULTS_DIR}

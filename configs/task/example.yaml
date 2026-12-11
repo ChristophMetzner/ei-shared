@@ -1,0 +1,4 @@
+# Placeholder task (see run.py). Replace with the project's own tasks.
+name: example
+n_subjects: 20
+n_features: 5

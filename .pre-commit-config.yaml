@@ -1,0 +1,35 @@
+# Template-owned file: change it in thesis-template, then run `uvx copier update`.
+# Install once per clone:  uv run pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=1000"]
+      - id: check-yaml
+        args: ["--unsafe"]
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check
+        args: ["--fix"]
+      - id: ruff-format
+
+  - repo: https://github.com/kynan/nbstripout
+    rev: 0.9.2
+    hooks:
+      - id: nbstripout
+
+  - repo: local
+    hooks:
+      - id: no-data-in-git
+        name: data/ and results/ must not be committed
+        entry: "Data and results stay out of git; put small hand-over tables in reports/."
+        language: fail
+        files: ^(data|results|mlruns)/

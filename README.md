@@ -1,0 +1,70 @@
+# ei-shared
+
+**Shared simulation layer for the E/I thesis portfolio**
+
+The shared simulation layer used by the thesis projects: parameter sampling, the E/I mapping onto Wilson–Cowan parameters, MEG/LFP/BOLD proxy signals, the shared feature set and ground-truth records. Projects install it at a release tag:
+
+```toml
+[tool.uv.sources]
+ei-shared = { git = "https://github.com/ChristophMetzner/ei-shared", tag = "vX.Y.Z" }
+```
+
+Changes come in as pull requests (e.g. after the week-6 integration day) and are released as new tags. Never move an existing tag.
+
+## Getting started
+
+Requirements: [uv](https://docs.astral.sh/uv/) and git. uv installs Python 3.11 itself.
+
+```bash
+uv sync --all-extras          # create .venv from uv.lock
+uv run pre-commit install     # once per clone
+uv run pytest                 # all tests should pass
+uv run python -m ei_shared.run seed=1
+```
+
+The run writes `results/example/seed1.parquet` and logs to MLflow. To browse the runs:
+
+```bash
+uvx mlflow ui --backend-store-uri sqlite:///results/mlflow/mlflow.db
+```
+
+## Sweeps on the laptop
+
+Hydra runs one job per combination of the values given with `--multirun`. Add `hydra/launcher=joblib` to run them in parallel on all cores:
+
+```bash
+uv run python -m ei_shared.run --multirun seed=0,1,2,3 hydra/launcher=joblib
+uv run python -m ei_shared.run --multirun seed="range(0,40)" hydra/launcher=joblib hydra.launcher.n_jobs=6
+```
+
+Each job writes its own Parquet file and MLflow run. Use `n_jobs` to leave a core or two free; for long sweeps, check memory per job first.
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `src/ei_shared/` | Code. `run.py` is the entry point; `io.py` writes Parquet files with provenance |
+| `configs/` | Hydra configs. Override on the command line: `seed=3 task.n_subjects=50` |
+| `tests/` | pytest |
+| `notebooks/` | Notebooks (outputs are stripped on commit) |
+| `reports/` | Small tables and figures that belong in git (hand-over results table) |
+| `data/`, `results/` | Local data and outputs, **never committed** |
+
+## Rules
+
+- **Every result file carries its provenance.** Write tables with `io.write_parquet(df, path, collect_provenance(cfg))`: it stores the seed, the resolved config and its hash, the git commit and package versions in the file. `io.read_provenance(path)` reads them back.
+- **Commit before you run** anything you want to keep: the provenance records whether the working tree had uncommitted changes (`git_dirty`).
+- **No data in git.** Restricted data (SRPBS, Cam-CAN, OMEGA, NDA cohorts) and features derived from them stay on approved institutional storage. Point `DATA_ROOT` there. Do not upload them to Colab or similar services.
+- **Dependencies** are added with `uv add <package>` (or `uv add --optional <extra> <package>`), which updates `uv.lock`. Commit both files.
+- **Template-owned files** are updated with `uvx copier update`, not by hand: `.github/workflows/ci.yml`, `.pre-commit-config.yaml`, `.gitignore`, `.gitattributes`. Copy a file under a new name if a project needs its own version.
+
+## Cluster
+
+This project runs on a laptop. If it later needs the cluster, add the SLURM, Snakemake and Apptainer templates with
+
+```bash
+uvx copier update --data uses_cluster=true
+uv lock
+```
+
+and set `paths=cluster` with `DATA_ROOT` and `RESULTS_DIR` pointing to the cluster storage.

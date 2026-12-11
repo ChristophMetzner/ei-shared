@@ -1,0 +1,2 @@
+# Placeholder: cross-validation settings (nested CV, permutation tests) come with S4.
+# Add alternatives as further files in configs/cv/ and select them with cv=<name>.

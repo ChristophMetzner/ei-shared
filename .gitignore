@@ -1,0 +1,33 @@
+# Data and results never go into git (data governance: restricted data and
+# features derived from them must stay on approved institutional storage).
+data/
+results/
+outputs/
+mlruns/
+multirun/
+*.nii
+*.nii.gz
+*.fif
+*.edf
+*.mat
+*.h5
+*.hdf5
+*.npy
+*.npz
+
+# Small, shareable tables for the hand-over go into reports/ instead.
+
+# Python / tooling
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+build/
+dist/
+*.sif
+.snakemake/
+slurm-*.out
+.DS_Store
