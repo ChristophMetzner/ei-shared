@@ -11,6 +11,14 @@ ei-shared = { git = "https://github.com/ChristophMetzner/ei-shared", tag = "vX.Y
 
 Changes come in as pull requests (e.g. after the week-6 integration day) and are released as new tags. Never move an existing tag.
 
+## Modules
+
+| Module | Prep item | Content |
+|---|---|---|
+| `ei_shared.bench` | S6 | Timing and accuracy harness for neurolib Wilson–Cowan runs. `uv run python -m ei_shared.bench --help`; results are collected in [`benchmarks/`](benchmarks/README.md) |
+
+Unlike the thesis projects, the shared layer depends on neurolib and specparam directly (not through an extra), so every project that installs it can simulate.
+
 ## Getting started
 
 Requirements: [uv](https://docs.astral.sh/uv/) and git. uv installs Python 3.11 itself.
