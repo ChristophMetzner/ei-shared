@@ -26,7 +26,7 @@ DATA_URL = (
     "https://github.com/ChristophMetzner/ei-shared/releases/download/"
     f"{DATA_RELEASE}/d1_atlas_full.zip"
 )
-DATA_SHA256 = None  # set when the release asset is made
+DATA_SHA256 = "2e91fcb6941ecd3091e0f14917bcbe9be35b585a806864c673ff123ab46d5362"
 
 FILES = ("dynamics.parquet", "features.parquet", "valid_ranges.yaml", "grid.json")
 

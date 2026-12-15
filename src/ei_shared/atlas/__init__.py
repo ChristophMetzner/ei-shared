@@ -20,6 +20,7 @@ from .dataset import criteria, fetch, load, lookup, valid_ranges
 from .dynamics import GAIN_MIN, VALID_REGIMES, classify
 from .features import node_features
 from .grid import PRESETS, Grid
+from .report import dominant_frequency
 from .stability import fixed_points, summarise
 
 __all__ = [
@@ -29,6 +30,7 @@ __all__ = [
     "Grid",
     "classify",
     "criteria",
+    "dominant_frequency",
     "fetch",
     "fixed_points",
     "load",

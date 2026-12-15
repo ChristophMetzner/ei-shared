@@ -157,3 +157,11 @@ def test_feature_blocks_follow_the_valid_set(tmp_path):
     assert dropped not in set(f2["point_id"])
     f3 = run_features(smoke(), dyn, out, 1, lambda _: None)
     pd.testing.assert_frame_equal(f3, feats, check_dtype=False)
+
+
+def test_packaged_valid_ranges_describe_the_full_grid():
+    r = atlas.valid_ranges()
+    assert r["preset"] == "full"
+    assert r["grid_hash"] == atlas.PRESETS["full"]().hash()
+    assert set(r["axes"]) == {"c_excinh", "c_inhexc", "tau_inh", "exc_ext"}
+    assert 0 < r["valid_fraction"] < 1
