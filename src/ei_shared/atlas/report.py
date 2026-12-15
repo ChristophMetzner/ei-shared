@@ -32,7 +32,6 @@ REGIME_LABELS = {
     "saturated": "saturated",
 }
 BLUE_RAMP = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
-BAND_EDGES = [4, 8, 13, 30, 80]
 
 #: panels of the map figures: rows tau_inh, columns c_excinh (nearest grid levels)
 MAP_TAU = (3.75, 8.5, 18.0, 40.0)
@@ -66,16 +65,41 @@ def _nearest(levels: np.ndarray, value: float) -> float:
 
 
 def dominant_frequency(dyn: pd.DataFrame, feats: pd.DataFrame) -> pd.DataFrame:
-    """Valid points with their dominant frequency at :data:`MAP_SIGMA`.
+    """Valid points with their dominant frequency.
 
     Oscillations: the noise-free limit-cycle frequency (exact, and not limited
-    to the 2–100 Hz spectral range). Fixed points: the noisy resonance peak.
+    to the 2–100 Hz spectral range). Fixed points: the resonance frequency of
+    the focus from the eigenvalues (NaN for a node with real eigenvalues). The
+    noisy proxy peak (``peak_hz``) is kept for comparison; for well-damped
+    fixed points it does not follow the resonance (see the summary).
     """
     sub = feats[np.isclose(feats["sigma_ou"], MAP_SIGMA)][["point_id", "peak_hz"]]
-    d = dyn.loc[dyn["valid"], ["point_id", "tau_inh", "regime", "osc_freq_hz"]]
-    d = d.merge(sub, on="point_id", how="left")
-    d["freq_hz"] = np.where(d["regime"] == "oscillation", d["osc_freq_hz"], d["peak_hz"])
+    cols = ["point_id", "tau_inh", "regime", "osc_freq_hz", "lin_resonance_hz", "lin_decay_per_s"]
+    d = dyn.loc[dyn["valid"], cols].merge(sub, on="point_id", how="left")
+    resonance = d["lin_resonance_hz"].where(d["lin_resonance_hz"] > 0)
+    d["freq_hz"] = np.where(d["regime"] == "oscillation", d["osc_freq_hz"], resonance)
     return d
+
+
+def peak_reliability(dyn: pd.DataFrame, feats: pd.DataFrame) -> pd.DataFrame:
+    """How well the noisy proxy peak of fixed points follows their resonance, by damping."""
+    d = dominant_frequency(dyn, feats)
+    d = d[(d["regime"] == "fixed_point") & d["freq_hz"].notna() & d["peak_hz"].notna()]
+    if len(d) < 8:
+        return pd.DataFrame()
+    q = pd.qcut(d["lin_decay_per_s"], 4)
+    rows = []
+    for interval, g in d.groupby(q, observed=True):
+        rows.append(
+            {
+                "decay rate (1/s)": f"{interval.left:.0f}–{interval.right:.0f}",
+                "points": f"{len(g):,}",
+                "resonance Hz": f"{g['freq_hz'].median():.1f}",
+                "noisy peak Hz": f"{g['peak_hz'].median():.1f}",
+                "Spearman": f"{g[['peak_hz', 'freq_hz']].corr(method='spearman').iloc[0, 1]:.2f}",
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def reference_points() -> dict[str, dict[str, float]]:
@@ -204,7 +228,7 @@ def summary(
                 {
                     "sigma_ou": f"{s:g}",
                     "points": f"{len(g):,}",
-                    "peak Hz, median [10–90 %]": _q(g["peak_hz"]),
+                    "noisy peak Hz, median [10–90 %]": _q(g["peak_hz"]),
                     "aperiodic exponent": _q(g["ap_exponent"], 2),
                     "fit R² ≥ 0.9": _pct((g["sp_r2"] >= 0.9).mean()),
                     "noisy gain E < 0.05": _pct((g["noisy_gain_e"] < 0.05).mean()),
@@ -220,9 +244,9 @@ def summary(
             "",
             "### Dominant frequency by tau_inh",
             "",
-            "Oscillations: noise-free limit-cycle frequency. Fixed points: resonance peak of "
-            f"the LFP proxy with noise (sigma_ou = {MAP_SIGMA:g}). Median [10–90 %] over valid "
-            "points; shares of all valid points at that tau_inh.",
+            "Oscillations: noise-free limit-cycle frequency. Fixed points: resonance frequency "
+            "of the focus from the eigenvalues. Median [10–90 %] over valid points; band shares "
+            "of all valid points at that tau_inh with a frequency.",
             "",
         ]
         sub = dominant_frequency(dyn, feats)
@@ -233,7 +257,7 @@ def summary(
                 {
                     "tau_inh (ms)": f"{tau:g}",
                     "oscillation Hz": _q(osc["freq_hz"]),
-                    "fixed point Hz": _q(fp["freq_hz"]),
+                    "fixed point (resonance) Hz": _q(fp["freq_hz"]),
                     "alpha (8–13 Hz)": _pct(g["freq_hz"].between(8, 13).mean()),
                     "beta (13–30 Hz)": _pct(g["freq_hz"].between(13, 30, inclusive="right").mean()),
                     "gamma (30–80 Hz)": _pct(
@@ -243,6 +267,20 @@ def summary(
                 }
             )
         out.append(_table(pd.DataFrame(rows)))
+        rel = peak_reliability(dyn, feats)
+        if not rel.empty:
+            out += [
+                "",
+                "### Is the noisy peak a resonance?",
+                "",
+                f"Fixed points, sigma_ou = {MAP_SIGMA:g}, by quarter of the decay rate of the "
+                "focus. The proxy peak follows the resonance only for weakly damped foci; for "
+                "the others it is the bump that a single-exponent aperiodic fit leaves at the "
+                "knee of the proxy spectrum (about 25–35 Hz). Use `peak_hz` of fixed points with "
+                "care until S3 settles the aperiodic model.",
+                "",
+                _table(rel),
+            ]
 
     out += ["", "## Reference points", ""]
     rows = []
@@ -287,7 +325,7 @@ def summary(
             "",
             "![Dominant frequency against tau_inh](figures/peak_vs_tau_inh.png)",
             "",
-            "![Peak frequency](figures/peak_frequency.png)",
+            "![Dominant frequency](figures/dominant_frequency.png)",
             "",
             "![Aperiodic exponent](figures/aperiodic_exponent.png)",
             "",
@@ -431,17 +469,19 @@ def figures(dyn: pd.DataFrame, feats: pd.DataFrame, out: Path) -> list[Path]:
         return paths
     ramp = LinearSegmentedColormap.from_list("blue", BLUE_RAMP).with_extremes(bad=SURFACE)
     sub = feats[np.isclose(feats["sigma_ou"], MAP_SIGMA)].set_index("point_id")
-    d = dyn.join(sub[["peak_hz", "ap_exponent"]], on="point_id")
+    d = dyn.join(sub[["ap_exponent"]], on="point_id")
+    d = d.join(dominant_frequency(dyn, feats).set_index("point_id")[["freq_hz"]], on="point_id")
     paths.append(
         _maps(
             d,
-            lambda s: s["peak_hz"],
+            lambda s: s["freq_hz"],
             ramp,
-            LogNorm(2, 100),
-            f"Peak frequency of the LFP proxy (sigma_ou {MAP_SIGMA:g}; blank = not valid)",
-            "peak frequency (Hz)",
-            out / "peak_frequency.png",
-            ticks=[2, *BAND_EDGES, 100],
+            LogNorm(4, 300),
+            "Dominant frequency: limit cycle or resonance of the focus (blank = not valid, "
+            "or a node without resonance)",
+            "frequency (Hz)",
+            out / "dominant_frequency.png",
+            ticks=[4, 8, 13, 30, 80, 300],
         )
     )
     ex = d["ap_exponent"].dropna()
@@ -481,7 +521,7 @@ def _peak_vs_tau(dyn: pd.DataFrame, feats: pd.DataFrame, path: Path) -> Path:
         (
             "fixed_point",
             REGIME_COLORS["fixed_point"],
-            f"fixed point\n(noisy peak, sigma_ou {MAP_SIGMA:g})",
+            "fixed point\n(resonance of the focus)",
         ),
     ]:
         g = sub[sub["regime"] == regime].groupby("tau_inh")["freq_hz"]
