@@ -16,6 +16,29 @@ Changes come in as pull requests (e.g. after the week-6 integration day) and are
 | Module | Prep item | Content |
 |---|---|---|
 | `ei_shared.bench` | S6 | Timing and accuracy harness for neurolib Wilson–Cowan runs. `uv run python -m ei_shared.bench --help`; results are collected in [`benchmarks/`](benchmarks/README.md) |
+| `ei_shared.atlas` | D1 | Single-node regime atlas: regimes, validity criteria, prior-range information and spectral features. See below |
+| `ei_shared.signals` | (S2) | LFP-like proxy from E and I activity (Gao et al. 2017 kernels); provisional until S2 |
+
+## D1: single-node regime atlas
+
+Where one neurolib WC node is a responsive fixed point or oscillates, and where it is silent, saturated or bistable, over `c_excinh` (5–30), `c_inhexc` (4–30), `tau_inh` (2–40 ms) and `exc_ext` (0–5); 56,448 grid points, all other parameters at neurolib defaults. Valid points also carry spectral features of the LFP-like proxy (peak frequency, band powers, aperiodic exponent) at `sigma_ou` 0.005, 0.01 and 0.02. Results and figures: [`docs/d1_atlas/summary.md`](docs/d1_atlas/summary.md).
+
+```python
+from ei_shared import atlas
+
+dyn, feats = atlas.load()  # downloads the release asset once
+atlas.lookup({"c_inhexc": 10, "exc_ext": 1.2}, dyn)  # nearest grid point
+atlas.classify({"c_inhexc": 10.3, "exc_ext": 1.17})  # exact, about 10 ms
+atlas.valid_ranges()  # criteria and prior-range information
+```
+
+- **Valid** means a fixed point at which both populations respond (sigmoid gain at least 5 % of its maximum) or a limit cycle, with no second attractor. Regimes come from noise-free runs from a low and a high start, cross-checked against the fixed points and eigenvalues computed from the equations, both for the differential equation and for neurolib's Euler step.
+- **Step artefacts.** At dt = 0.1 ms, neurolib's Euler step turns some fast, weakly damped foci (mostly tau_inh ≤ 5 ms, 75–250 Hz) into limit cycles that the model does not have; they vanish at a finer step. The atlas flags them (`dt_artifact`) and excludes them. Projects running near these points should use a smaller dt.
+- **Prior ranges.** The valid region is not a box. `valid_ranges.yaml` gives, per parameter, the valid envelope and the valid fraction per level; choose a box and mask it with `lookup` or `classify`. Calibrating the control prior is B7's work.
+- **Single node.** In the network each node also gets K_gl × connectome × E as input; check any working point there (S2).
+- **Provisional settings.** LFP proxy, Welch and specparam settings are D1's own until S2/S3 fix them; they are stored in `valid_ranges.yaml` and in each file's provenance.
+- **Regenerate:** `uv run python -m ei_shared.atlas` (full preset, 20–30 min on a laptop, resumable; `--preset quick` for a few minutes). Output goes to `data/d1_atlas/<preset>/`. `atlas.load()` looks in `$EI_SHARED_D1` or a user cache folder.
+- Example: [`notebooks/d1_atlas.ipynb`](notebooks/d1_atlas.ipynb).
 
 Unlike the thesis projects, the shared layer depends on neurolib and specparam directly (not through an extra), so every project that installs it can simulate.
 
