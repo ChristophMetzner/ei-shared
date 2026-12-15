@@ -65,7 +65,17 @@ def run(grid: Grid, out: Path, n_jobs: int, fresh: bool) -> Path:
     ranges = derive_ranges(dyn, grid)
     write_ranges(ranges, out / "valid_ranges.yaml")
     elapsed = (time.perf_counter() - start) / 60
-    meta = {"elapsed_min": elapsed, "n_jobs": n_jobs}
+    # Wall time of every invocation on this folder, so a resumed run reports the total.
+    log_path = out / "timing.json"
+    runs = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else []
+    runs.append({"elapsed_min": round(elapsed, 2), "n_jobs": n_jobs})
+    log_path.write_text(json.dumps(runs, indent=2), encoding="utf-8")
+    meta = {
+        "elapsed_min": elapsed,
+        "total_min": sum(r["elapsed_min"] for r in runs),
+        "invocations": len(runs),
+        "n_jobs": n_jobs,
+    }
     log("figures and summary")
     figures(dyn, feats, out / "figures")
     text = summary(dyn, feats, grid, ranges, meta)

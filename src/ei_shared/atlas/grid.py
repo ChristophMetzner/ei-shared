@@ -65,7 +65,7 @@ class Grid:
 
 
 def full() -> Grid:
-    """56,448 points; about 1–1.5 core-hours."""
+    """56,448 points; 25 min on a 10-core laptop (i5-1235U, 12 workers)."""
     return Grid(
         preset="full",
         axes={

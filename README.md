@@ -37,7 +37,7 @@ atlas.valid_ranges()  # criteria and prior-range information
 - **Prior ranges.** The valid region is not a box. `valid_ranges.yaml` gives, per parameter, the valid envelope and the valid fraction per level; choose a box and mask it with `lookup` or `classify`. Calibrating the control prior is B7's work.
 - **Single node.** In the network each node also gets K_gl × connectome × E as input; check any working point there (S2).
 - **Provisional settings.** LFP proxy, Welch and specparam settings are D1's own until S2/S3 fix them; they are stored in `valid_ranges.yaml` and in each file's provenance.
-- **Regenerate:** `uv run python -m ei_shared.atlas` (full preset, 20–30 min on a laptop, resumable; `--preset quick` for a few minutes). Output goes to `data/d1_atlas/<preset>/`. `atlas.load()` looks in `$EI_SHARED_D1` or a user cache folder.
+- **Regenerate:** `uv run python -m ei_shared.atlas` (full preset: 25 min on a 10-core laptop with 12 workers, resumable; `--preset quick` for a few minutes). Output goes to `data/d1_atlas/<preset>/`. `atlas.load()` looks in `$EI_SHARED_D1` or a user cache folder.
 - Example: [`notebooks/d1_atlas.ipynb`](notebooks/d1_atlas.ipynb).
 
 Unlike the thesis projects, the shared layer depends on neurolib and specparam directly (not through an extra), so every project that installs it can simulate.

@@ -13,7 +13,7 @@ Typical use::
     atlas.classify({"c_inhexc": 10.3, "exc_ext": 1.17})   # exact, about 10 ms
     atlas.valid_ranges()["axes"]["tau_inh"]   # prior-range information
 
-Regenerate: ``python -m ei_shared.atlas`` (about 20–30 min on a laptop).
+Regenerate: ``python -m ei_shared.atlas`` (about 25 min on a 10-core laptop).
 """
 
 from .dataset import criteria, fetch, load, lookup, valid_ranges

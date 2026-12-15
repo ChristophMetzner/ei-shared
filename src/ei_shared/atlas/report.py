@@ -65,6 +65,19 @@ def _nearest(levels: np.ndarray, value: float) -> float:
     return float(levels[np.abs(levels - value).argmin()])
 
 
+def dominant_frequency(dyn: pd.DataFrame, feats: pd.DataFrame) -> pd.DataFrame:
+    """Valid points with their dominant frequency at :data:`MAP_SIGMA`.
+
+    Oscillations: the noise-free limit-cycle frequency (exact, and not limited
+    to the 2–100 Hz spectral range). Fixed points: the noisy resonance peak.
+    """
+    sub = feats[np.isclose(feats["sigma_ou"], MAP_SIGMA)][["point_id", "peak_hz"]]
+    d = dyn.loc[dyn["valid"], ["point_id", "tau_inh", "regime", "osc_freq_hz"]]
+    d = d.merge(sub, on="point_id", how="left")
+    d["freq_hz"] = np.where(d["regime"] == "oscillation", d["osc_freq_hz"], d["peak_hz"])
+    return d
+
+
 def reference_points() -> dict[str, dict[str, float]]:
     """Points worth seeing in the summary: neurolib's default and the S6 benchmark points."""
     return {
@@ -84,8 +97,10 @@ def summary(
         "# D1 single-node regime atlas",
         "",
         f"ei-shared {ranges['ei_shared']}, preset `{grid.preset}`, grid hash `{grid.hash()}`, "
-        f"created {ranges['created']}. {n:,} grid points; {meta.get('elapsed_min', 0):.1f} min "
-        f"on {meta.get('n_jobs', '?')} workers.",
+        f"created {ranges['created']}. {n:,} grid points; computed in "
+        f"{meta.get('total_min', meta.get('elapsed_min', 0)):.1f} min wall time on "
+        f"{meta.get('n_jobs', '?')} workers ({meta.get('invocations', 1)} invocation(s), "
+        "resumed runs skip finished blocks).",
         "",
         "Single neurolib WC node; all parameters not on the grid at neurolib defaults "
         "(see `valid_ranges.yaml` for the criteria). Regimes come from noise-free runs "
@@ -203,22 +218,28 @@ def summary(
             "single exponent is a compromise across a knee: compare exponents within the atlas, "
             "not with EEG values. S3 should settle range and mode.",
             "",
-            f"### Peak frequency by tau_inh (sigma_ou = {MAP_SIGMA:g})",
+            "### Dominant frequency by tau_inh",
+            "",
+            "Oscillations: noise-free limit-cycle frequency. Fixed points: resonance peak of "
+            f"the LFP proxy with noise (sigma_ou = {MAP_SIGMA:g}). Median [10–90 %] over valid "
+            "points; shares of all valid points at that tau_inh.",
             "",
         ]
-        sub = feats[np.isclose(feats["sigma_ou"], MAP_SIGMA)].merge(
-            dyn[["point_id", "tau_inh", "regime"]], on="point_id"
-        )
+        sub = dominant_frequency(dyn, feats)
         rows = []
         for tau, g in sub.groupby("tau_inh"):
             osc, fp = g[g["regime"] == "oscillation"], g[g["regime"] == "fixed_point"]
             rows.append(
                 {
                     "tau_inh (ms)": f"{tau:g}",
-                    "oscillation: peak Hz": _q(osc["peak_hz"]),
-                    "fixed point: peak Hz": _q(fp["peak_hz"]),
-                    "peak in alpha (8–13 Hz)": _pct(g["peak_hz"].between(8, 13).mean()),
-                    "peak in gamma (30–80 Hz)": _pct(g["peak_hz"].between(30, 80).mean()),
+                    "oscillation Hz": _q(osc["freq_hz"]),
+                    "fixed point Hz": _q(fp["freq_hz"]),
+                    "alpha (8–13 Hz)": _pct(g["freq_hz"].between(8, 13).mean()),
+                    "beta (13–30 Hz)": _pct(g["freq_hz"].between(13, 30, inclusive="right").mean()),
+                    "gamma (30–80 Hz)": _pct(
+                        g["freq_hz"].between(30, 80, inclusive="right").mean()
+                    ),
+                    "above 80 Hz": _pct((g["freq_hz"] > 80).mean()),
                 }
             )
         out.append(_table(pd.DataFrame(rows)))
@@ -256,6 +277,21 @@ def summary(
         "in `valid_ranges.yaml` and in the Parquet provenance.",
         "",
     ]
+    if not feats.empty:
+        out += [
+            "## Figures",
+            "",
+            "Rows: tau_inh; columns: c_excinh; each panel c_inhexc against exc_ext.",
+            "",
+            "![Regimes](figures/regimes.png)",
+            "",
+            "![Dominant frequency against tau_inh](figures/peak_vs_tau_inh.png)",
+            "",
+            "![Peak frequency](figures/peak_frequency.png)",
+            "",
+            "![Aperiodic exponent](figures/aperiodic_exponent.png)",
+            "",
+        ]
     return "\n".join(out)
 
 
@@ -327,7 +363,7 @@ def _maps(dyn, value_of, cmap, norm, title, cbar_label, path, legend=None, ticks
                 edgecolors=SURFACE,
                 linewidth=0.3,
             )
-            ax.set_title(f"tau_inh {tau:g} ms · c_excinh {cei:g}", loc="left", pad=3)
+            ax.set_title(f"tau_inh {tau:g} ms · c_excinh {cei:.3g}", loc="left", pad=3)
             if r == len(taus) - 1:
                 ax.set_xlabel("exc_ext")
             if c == 0:
@@ -347,9 +383,9 @@ def _maps(dyn, value_of, cmap, norm, title, cbar_label, path, legend=None, ticks
             bbox_to_anchor=(0.99, 1.0),
             fontsize=8,
         )
-        fig.tight_layout(rect=(0, 0, 1, 0.95))
+        fig.tight_layout(rect=(0, 0, 1, 0.97))
     else:
-        fig.tight_layout(rect=(0, 0, 0.9, 0.95))
+        fig.tight_layout(rect=(0, 0, 0.9, 0.97))
         cax = fig.add_axes((0.92, 0.15, 0.015, 0.7))
         cb = fig.colorbar(mesh, cax=cax)
         cb.set_label(cbar_label, color=INK_2)
@@ -427,10 +463,8 @@ def figures(dyn: pd.DataFrame, feats: pd.DataFrame, out: Path) -> list[Path]:
 
 def _peak_vs_tau(dyn: pd.DataFrame, feats: pd.DataFrame, path: Path) -> Path:
     plt = _style()
-    sub = feats[np.isclose(feats["sigma_ou"], MAP_SIGMA)].merge(
-        dyn[["point_id", "tau_inh", "regime"]], on="point_id"
-    )
-    fig, ax = plt.subplots(figsize=(6.4, 3.6))
+    sub = dominant_frequency(dyn, feats)
+    fig, ax = plt.subplots(figsize=(6.8, 3.8))
     for lo, hi, name in [(8, 13, "alpha"), (30, 80, "gamma")]:
         ax.axhspan(lo, hi, color="#f3f3f3", zorder=0, lw=0)
         ax.text(
@@ -443,10 +477,14 @@ def _peak_vs_tau(dyn: pd.DataFrame, feats: pd.DataFrame, path: Path) -> Path:
             fontsize=8,
         )
     for regime, color, label in [
-        ("oscillation", REGIME_COLORS["oscillation"], "oscillation"),
-        ("fixed_point", REGIME_COLORS["fixed_point"], "fixed point, noise-driven"),
+        ("oscillation", REGIME_COLORS["oscillation"], "oscillation\n(limit cycle)"),
+        (
+            "fixed_point",
+            REGIME_COLORS["fixed_point"],
+            f"fixed point\n(noisy peak, sigma_ou {MAP_SIGMA:g})",
+        ),
     ]:
-        g = sub[sub["regime"] == regime].groupby("tau_inh")["peak_hz"]
+        g = sub[sub["regime"] == regime].groupby("tau_inh")["freq_hz"]
         if g.ngroups == 0:
             continue
         q = g.quantile([0.1, 0.5, 0.9]).unstack()
@@ -464,18 +502,19 @@ def _peak_vs_tau(dyn: pd.DataFrame, feats: pd.DataFrame, path: Path) -> Path:
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("tau_inh (ms)")
-    ax.set_ylabel("peak frequency (Hz)")
+    ax.set_ylabel("dominant frequency (Hz)")
     ticks = sorted(sub["tau_inh"].unique())
     ax.set_xticks(ticks)
     ax.set_xticklabels([f"{t:g}" for t in ticks])
-    ax.set_yticks([4, 8, 13, 30, 80])
-    ax.set_yticklabels(["4", "8", "13", "30", "80"])
+    yt = [4, 8, 13, 30, 80, 300]
+    ax.set_yticks(yt)
+    ax.set_yticklabels([str(t) for t in yt])
     ax.minorticks_off()
     ax.grid(axis="y", color=GRID_INK, lw=0.6)
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
     ax.set_title(
-        f"Peak frequency of valid points: median and 10–90 % (sigma_ou {MAP_SIGMA:g})",
+        "Dominant frequency of valid points: median and 10–90 %",
         loc="left",
         color=INK,
     )
