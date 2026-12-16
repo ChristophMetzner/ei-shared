@@ -72,3 +72,32 @@ with clear peaks: where peaks are clear, they follow tau_inh only weakly (33 Hz 
 
 Stability and headroom pull against resonance. Which to give up is a decision for the portfolio,
 not a threshold to tune; it is open.
+
+## Wider search (4,096 candidates)
+
+Script: [`studies/control_v0/wide_search.py`](../studies/control_v0/wide_search.py) (scrambled Sobol
+sample, seed 20261216; about 75 min on the laptop). It adds the parameters the pilot held at
+neurolib defaults: tau_exc 2–10 ms, c_excexc 8–24, c_inhinh 0–10, inh_ext 0–2, and widens tau_inh
+(5–60 ms), c_inhexc (8–35), exc_ext (0–1.5) and K_gl (0.1–1.2). sigma_ou 0.002.
+
+| stage | candidates |
+|---|---|
+| sampled | 4,096 |
+| H1–H3 | 1,119 |
+| … with a clear peak in ≥ half the nodes (one seed) | 361 (14 of them in alpha) |
+| … still stable and responsive with c_inhexc or c_excinh × 0.5 | 70 (none in alpha) |
+| all hard criteria H1–H5 | 65 |
+| … with a clear peak in ≥ half the nodes (3 seeds pooled) | **26**, peaks 13.9–30.3 Hz |
+
+The 65 are in [`studies/control_v0/passing_candidates.csv`](../studies/control_v0/passing_candidates.csv).
+
+**Resonance and full headroom do go together**, outside neurolib's defaults. What the 26 share: a
+slower excitatory population (tau_exc 4–10 ms against neurolib's 2.5 ms; the slower, the lower the
+peak, Spearman −0.54), weak recurrent excitation (c_excexc mostly 9–15 against 16) and strong
+external drive (exc_ext 0.9–1.5). The lowest peak, 13.9 Hz at the alpha/beta border, has
+tau_exc 9.9 ms and c_inhexc 34 – both at the upper edge of the sampled range, so alpha may lie just
+beyond it.
+
+**The screen's clear-peak share is optimistic.** From one seed it was 0.68 (median of the 65), from
+three pooled seeds 0.34: single-seed spectra have random bumps that pass for peaks. Filters on clear
+peaks should use pooled spectra.
