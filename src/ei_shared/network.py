@@ -120,9 +120,10 @@ def simulate(
     else:
         exc_init = np.full((n, 1), float(init[0]))
         inh_init = np.full((n, 1), float(init[1]))
-    np.random.seed(seed)
-    excs[:, startind:] = np.random.standard_normal((n, len(t)))
-    inhs[:, startind:] = np.random.standard_normal((n, len(t)))
+    # neurolib's legacy global RNG, kept so that the noise is identical to neurolib's
+    np.random.seed(seed)  # noqa: NPY002
+    excs[:, startind:] = np.random.standard_normal((n, len(t)))  # noqa: NPY002
+    inhs[:, startind:] = np.random.standard_normal((n, len(t)))  # noqa: NPY002
     excs[:, :startind] = exc_init[:, -1:] if exc_init.shape[1] == 1 else exc_init[:, -startind:]
     inhs[:, :startind] = inh_init[:, -1:] if inh_init.shape[1] == 1 else inh_init[:, -startind:]
 
@@ -198,8 +199,9 @@ def _integrate(
             x_i = c_excinh[no] * excs[no, i - 1] - c_inhinh[no] * inhs[no, i - 1] + inh_ext[no]
             s_e = 1.0 / (1.0 + np.exp(-a_exc[no] * (x_e - mu_exc[no])))
             s_i = 1.0 / (1.0 + np.exp(-a_inh[no] * (x_i - mu_inh[no])))
-            exc_rhs = 1 / tau_exc[no] * (-excs[no, i - 1] + (1 - excs[no, i - 1]) * s_e + exc_ou[no])
-            inh_rhs = 1 / tau_inh[no] * (-inhs[no, i - 1] + (1 - inhs[no, i - 1]) * s_i + inh_ou[no])
+            e_prev, i_prev = excs[no, i - 1], inhs[no, i - 1]
+            exc_rhs = 1 / tau_exc[no] * (-e_prev + (1 - e_prev) * s_e + exc_ou[no])
+            inh_rhs = 1 / tau_inh[no] * (-i_prev + (1 - i_prev) * s_i + inh_ou[no])
             excs[no, i] = excs[no, i - 1] + dt * exc_rhs
             inhs[no, i] = inhs[no, i - 1] + dt * inh_rhs
             exc_ou[no] = (

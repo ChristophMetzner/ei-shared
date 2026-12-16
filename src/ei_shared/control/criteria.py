@@ -92,9 +92,7 @@ def _gains(e: np.ndarray, i: np.ndarray, params: dict, node: dict) -> tuple[np.n
     cmat = np.asarray(params["Cmat"])
     arr = network.node_arrays(params, node, len(cmat))
     # network input at a fixed point: delays do not matter
-    x_e = (
-        arr["c_excexc"] * e - arr["c_inhexc"] * i + params["K_gl"] * cmat @ e + arr["exc_ext"]
-    )
+    x_e = arr["c_excexc"] * e - arr["c_inhexc"] * i + params["K_gl"] * cmat @ e + arr["exc_ext"]
     x_i = arr["c_excinh"] * e - arr["c_inhinh"] * i + arr["inh_ext"]
     s_e = 1.0 / (1.0 + np.exp(-arr["a_exc"] * (x_e - arr["mu_exc"])))
     s_i = 1.0 / (1.0 + np.exp(-arr["a_inh"] * (x_i - arr["mu_inh"])))
@@ -168,10 +166,14 @@ def evaluate(candidate: dict[str, float], stage: str = "full", seed0: int = 1000
     t = THRESHOLDS
     params, node = _split(candidate)
     seeds = [seed0 + k for k in range(t["n_seeds"])]
-    out: dict[str, Any] = {"criteria_version": CRITERIA_VERSION, "spectral_version": SPECTRAL_VERSION}
+    out: dict[str, Any] = {
+        "criteria_version": CRITERIA_VERSION,
+        "spectral_version": SPECTRAL_VERSION,
+    }
 
     dyn = check_dynamics(params, node)
-    out.update({f"h1_{k}" if k in ("stable", "settled", "same_state") else k: v for k, v in dyn.items()})
+    h1_keys = ("stable", "settled", "same_state")
+    out.update({(f"h1_{k}" if k in h1_keys else k): v for k, v in dyn.items()})
     out["H1"], out["H2"] = dyn["stable"], dyn["responsive"]
     if not (out["H1"] and out["H2"]):
         out["passed"] = False
