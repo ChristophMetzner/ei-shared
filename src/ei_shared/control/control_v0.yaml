@@ -1,0 +1,80 @@
+# Control working point v0 (prep item S2). Load with ei_shared.control.working_point.load().
+# How it was found and checked: docs/control_criteria.md (search) and docs/control_v0.md (Step 3).
+name: control_v0
+criteria_version: criteria-v0
+spectral_version: spectral-v1
+source: studies/control_v0/alpha_search.py, candidate 1135; confirmed by studies/control_v0/confirm.py
+simulator:
+  package: neurolib
+  version: 0.6.2
+  model: wc
+  integrator: ei_shared.network.simulate (neurolib's Euler scheme, per-node parameters)
+connectome:
+  dataset: hcp  # neurolib's 80-region dataset
+  n_nodes: 80
+# Every value below is set explicitly: the point does not depend on neurolib's defaults.
+node:  # the same in every node; times in ms
+  tau_exc: 23.6145
+  tau_inh: 26.2362
+  c_excexc: 11.4048
+  c_excinh: 31.0653
+  c_inhexc: 33.5407
+  c_inhinh: 1.3104
+  a_exc: 1.5
+  a_inh: 1.5
+  mu_exc: 3.0
+  mu_inh: 3.0
+  exc_ext: 1.9316
+  inh_ext: 0.0153
+network:
+  K_gl: 0.4709
+  signalV: 20.0  # m/s
+  sigma_ou: 0.002
+  tau_ou: 5.0  # ms
+  exc_ou_mean: 0.0
+  inh_ou_mean: 0.0
+  dt: 0.1  # ms; checked against 0.05 and 0.025 (C4)
+analysis:
+  transient_s: 2.0
+  signal: ei_shared.signals.lfp_proxy, downsampled to 1000 Hz
+  spectrum: spectral-v1 (Welch 2 s windows; specparam 2-100 Hz)
+# Provisional target set: the 10 nodes with the largest in-strength (criteria.target_nodes()).
+target_nodes: [2, 3, 4, 5, 37, 48, 64, 65, 74, 75]
+perturbations:
+  full: {c_inhexc: 0.5, c_excinh: 0.5, tau_inh: 1.5}  # factors; stays stable and near-linear
+  half: {c_inhexc: 0.75, c_excinh: 0.75, tau_inh: 1.25}
+# Step 3 baseline: 20 fresh seeds (2000-2019) x 60 s; mean and SD over seeds.
+# "median" = median over all 80 nodes, "hubs" = median over target_nodes.
+baseline:
+  noise_free_mean_e: 0.034
+  max_sd_e: 0.0015  # largest node SD of E over all seeds (limit 0.01)
+  clear_peak_share: 0.999
+  peak_hz_iqr_over_nodes: 2.7
+  median:
+    peak_hz: [12.63, 0.11]
+    ap_exponent: [2.496, 0.004]
+    relpow_alpha: [0.3396, 0.0027]
+    relpow_beta: [0.2420, 0.0019]
+    relpow_gamma: [0.01999, 0.00011]
+  hubs:
+    peak_hz: [12.58, 0.57]
+    ap_exponent: [2.489, 0.012]
+    relpow_alpha: [0.3388, 0.0057]
+# Two largest effects of each perturbation, in baseline seed SDs (20 seeds each).
+reference_effects:
+  half_all_nodes_on_median:
+    c_inhexc: {relpow_gamma: 24.8, ap_exponent: 9.7}
+    c_excinh: {relpow_gamma: 22.4, relpow_alpha: 10.1}
+    tau_inh: {relpow_beta: 22.9, relpow_gamma: 12.1}
+  full_target_on_hubs:
+    c_inhexc: {relpow_gamma: 25.1, ap_exponent: 10.5}
+    c_excinh: {relpow_gamma: 37.4, ap_exponent: 19.1}
+    tau_inh: {relpow_beta: 18.2, relpow_gamma: 7.8}
+alternate: >-
+  Candidate 1919 (alpha_passing_candidates.csv) also passed Step 3, with a peak nearer the
+  centre of alpha (10.1 Hz) but fewer clear peaks (0.93). It ranks second by soft score.
+caveats: >-
+  Time constants (tau_E 24 ms, tau_I 26 ms) and drive are well above the usual published WC
+  values, and the peak sits near the top of alpha (12.6 Hz, node IQR 2.7 Hz). The published
+  alpha set (tau 10/20 ms) fails the headroom criterion without plasticity; see
+  docs/wc_literature.md and docs/control_isp.md.

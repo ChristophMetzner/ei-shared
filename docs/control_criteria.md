@@ -138,3 +138,7 @@ c_inhexc 33.5, c_inhinh 1.3, exc_ext 1.93, inh_ext 0.02 and K_gl 0.47. It peaks 
 (tau_exc about 20 ms against the published alpha set's 10 ms). Their inhibition is also stronger:
 in a·c terms, I→E is 54 against 10–18 and E→I is 35 against 15–30. Strong inhibition is what buys
 the headroom.
+
+**Step 3** re-checked the three best clear-alpha candidates (1135, 63, 1919) on 20 fresh seeds ×
+60 s, under every perturbation and at finer time steps. 1135 and 1919 passed; 1135 is the working
+point `control_v0`. See [control_v0.md](control_v0.md).
