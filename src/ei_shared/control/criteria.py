@@ -74,7 +74,12 @@ def _split(candidate: dict[str, float]) -> tuple[dict, dict]:
     params = network.default_params()
     params.update({k: float(candidate[k]) for k in GLOBAL_KEYS if k in candidate})
     params["dt"] = 0.1
-    node = {k: float(v) for k, v in candidate.items() if k in network.NODE_PARAMS}
+    # node parameters may be scalars or per-node arrays (e.g. learned inhibitory weights)
+    node = {
+        k: float(v) if np.ndim(v) == 0 else np.asarray(v, dtype=float)
+        for k, v in candidate.items()
+        if k in network.NODE_PARAMS
+    }
     return params, node
 
 

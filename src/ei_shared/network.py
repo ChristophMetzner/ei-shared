@@ -71,7 +71,7 @@ def node_arrays(params: dict, node: dict[str, Any] | None, n: int) -> dict[str, 
     node = node or {}
     for key in NODE_PARAMS:
         value = node.get(key, params[key])
-        arr = np.asarray(value, dtype=float)
+        arr = np.array(value, dtype=float)  # a copy: callers may change it in place
         if arr.ndim == 0:
             arr = np.full(n, float(arr))
         if arr.shape != (n,):

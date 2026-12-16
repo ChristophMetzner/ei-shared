@@ -101,3 +101,40 @@ beyond it.
 **The screen's clear-peak share is optimistic.** From one seed it was 0.68 (median of the 65), from
 three pooled seeds 0.34: single-seed spectra have random bumps that pass for peaks. Filters on clear
 peaks should use pooled spectra.
+
+## Focused search towards alpha (2,048 candidates)
+
+Script: [`studies/control_v0/alpha_search.py`](../studies/control_v0/alpha_search.py) (Sobol, seed
+20261217). It samples around the wide search's lowest-frequency candidates with the ranges extended:
+tau_exc 5–25 ms, tau_inh 10–60 ms, c_inhexc 15–55, exc_ext 0.8–2.5. Clear peaks are judged on
+three pooled seeds.
+
+| stage | candidates |
+|---|---|
+| sampled | 2,048 |
+| H1–H3 | 1,596 |
+| … median peak ≤ 16 Hz (one seed) | 413 |
+| … clear peak in ≥ half the nodes and median peak ≤ 14 Hz (3 seeds pooled) | 190 |
+| … still stable and responsive with c_inhexc or c_excinh × 0.5 | 66 |
+| all hard criteria H1–H5 | **66**, peaks 9.2–14.0 Hz |
+| … median peak ≤ 13 Hz | 44 |
+| … and a clear peak in ≥ 90 % of the nodes | **26** |
+
+The 66 are listed in
+[`studies/control_v0/alpha_passing_candidates.csv`](../studies/control_v0/alpha_passing_candidates.csv),
+sorted by score.
+
+**Alpha with full headroom exists.** All 26 clear-alpha candidates share the same signature:
+- slow populations: tau_exc 12–25 ms (median 20) and tau_inh 21–57 ms;
+- strong drive: exc_ext 1.5–2.4;
+- strong inhibition onto E: c_inhexc 18–55, median 36;
+- strong E→I: c_excinh median 23.
+
+The best one by score, cand 1135, has tau_exc 23.6, tau_inh 26.2, c_excexc 11.4, c_excinh 31.1,
+c_inhexc 33.5, c_inhinh 1.3, exc_ext 1.93, inh_ext 0.02 and K_gl 0.47. It peaks at 11.9 Hz (IQR
+2.1) with a clear peak in every node; its exponent is 2.5 and its relative alpha power 0.34.
+
+**Compared with the literature** ([wc_literature.md](wc_literature.md)), these points are slower
+(tau_exc about 20 ms against the published alpha set's 10 ms). Their inhibition is also stronger:
+in a·c terms, I→E is 54 against 10–18 and E→I is 35 against 15–30. Strong inhibition is what buys
+the headroom.
