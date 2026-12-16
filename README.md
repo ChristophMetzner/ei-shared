@@ -19,6 +19,24 @@ Changes come in as pull requests (e.g. after the week-6 integration day) and are
 | `ei_shared.atlas` | D1 | Single-node regime atlas: regimes, validity criteria, prior-range information and spectral features. See below |
 | `ei_shared.spectral` | S3 (spectral part) | Spectral features with fixed settings `spectral-v1`: Welch spectrum, relative band power, specparam aperiodic fit and peak. How they were chosen: [`docs/spectral_v1.md`](docs/spectral_v1.md) |
 | `ei_shared.signals` | (S2) | LFP-like proxy from E and I activity (Gao et al. 2017 kernels); provisional until S2 |
+| `ei_shared.network` | S2 | Wilson–Cowan network with per-node parameters, bit-identical to neurolib 0.6.2 (which allows per-node values only for the external input) |
+| `ei_shared.control` | S2 | Working-point criteria `criteria-v0` and the control working point `control_v0`. See below |
+
+## Control working point `control_v0`
+
+The default every simulation project starts from: all 80 nodes of neurolib's `hcp` connectome with the same Wilson–Cowan parameters, a noise-driven fixed point with an alpha peak (median node 12.6 Hz), near-linear, and still stable when I→E or E→I coupling is halved or τ_I raised by half, on all nodes or on the 10 hubs.
+
+```python
+from ei_shared import network
+from ei_shared.control import working_point as wp
+
+params, node = wp.setup()  # or wp.setup(perturb={"c_inhexc": 0.5}, nodes=wp.target_nodes())
+r = network.simulate(params, node, duration_ms=62_000, seed=1)  # drop the first 2 s
+```
+
+- Every value, the confirmed baseline (20 seeds × 60 s) and reference effect sizes are in [`control_v0.yaml`](src/ei_shared/control/control_v0.yaml).
+- How it was found: [`docs/control_criteria.md`](docs/control_criteria.md) (criteria and searches), [`docs/control_v0.md`](docs/control_v0.md) (confirmation and choice). Context: [`docs/wc_literature.md`](docs/wc_literature.md), [`docs/control_isp.md`](docs/control_isp.md).
+- **Not the published WC values.** τ_E/τ_I 24/26 ms and strong inhibition buy the headroom; theses comparing with published fits should say so. Candidate 1919 (10 Hz) is the documented alternate.
 
 ## D1: single-node regime atlas
 
