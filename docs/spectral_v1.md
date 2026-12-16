@@ -78,7 +78,8 @@ across the knee of the proxy spectrum. Compare it within the model, never with E
    exponent steeper at 74 % of points and flatter at 26 %; lowering c_excinh splits 57/43. Predicted
    directions (B4) hold for a working point, not for the model in general.
 5. **The D1 atlas (v0.2.0) used provisional settings and noise levels 0.005–0.02.** Its fixed-point
-   peaks are affected by caveat 1, not only by the aperiodic fit as its summary says.
+   peaks are affected mainly by caveat 1. Its summary first blamed the aperiodic fit; it now names
+   the noise level.
 
 ## Empirical EEG/MEG
 
