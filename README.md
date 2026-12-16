@@ -17,6 +17,7 @@ Changes come in as pull requests (e.g. after the week-6 integration day) and are
 |---|---|---|
 | `ei_shared.bench` | S6 | Timing and accuracy harness for neurolib Wilson–Cowan runs. `uv run python -m ei_shared.bench --help`; results are collected in [`benchmarks/`](benchmarks/README.md) |
 | `ei_shared.atlas` | D1 | Single-node regime atlas: regimes, validity criteria, prior-range information and spectral features. See below |
+| `ei_shared.spectral` | S3 (spectral part) | Spectral features with fixed settings `spectral-v1`: Welch spectrum, relative band power, specparam aperiodic fit and peak. How they were chosen: [`docs/spectral_v1.md`](docs/spectral_v1.md) |
 | `ei_shared.signals` | (S2) | LFP-like proxy from E and I activity (Gao et al. 2017 kernels); provisional until S2 |
 
 ## D1: single-node regime atlas
