@@ -274,10 +274,14 @@ def summary(
                 "### Is the noisy peak a resonance?",
                 "",
                 f"Fixed points, sigma_ou = {MAP_SIGMA:g}, by quarter of the decay rate of the "
-                "focus. The proxy peak follows the resonance only for weakly damped foci; for "
-                "the others it is the bump that a single-exponent aperiodic fit leaves at the "
-                "knee of the proxy spectrum (about 25–35 Hz). Use `peak_hz` of fixed points with "
-                "care until S3 settles the aperiodic model.",
+                "focus. The proxy peak follows the resonance only for weakly damped foci. The "
+                "main reason is the noise level: at this sigma_ou the noise drives many nodes out "
+                "of their linear range, and the spectrum no longer shows the resonance (with the "
+                "settings of `spectral-v1`, 24 % of sharp resonances are found at sigma_ou 0.01 "
+                "against 93 % at 0.002; see docs/spectral_v1.md). Where no resonance shows, the "
+                "peak is mostly the broad bump at the knee of the proxy spectrum (about 25–35 Hz), "
+                "not a rhythm. For fixed points, use the resonance from the eigenvalues, or rerun "
+                "at low noise (SD of E at most 0.01), before trusting `peak_hz`.",
                 "",
                 _table(rel),
             ]
