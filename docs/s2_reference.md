@@ -179,17 +179,57 @@ traced Python memory.
 
 ## Known limits
 
-- **BOLD connectivity has no structure at `control_v0`.**
-  - Over 5 min, the mean BOLD FC is 0.00 ± 0.10.
-  - It correlates with the structural connectome at r = 0.03 and with neurolib's empirical HCP FC
-    at r = 0.02.
-  - The empirical FC has a mean of 0.34 and correlates with the structure at r = 0.46.
-  - The working point was calibrated on spectra only. In its noise-driven near-linear regime, each
-    node's own dynamics dominate the coupling.
-  - Projects that use BOLD FC (B2 and B5 optionally, the BOLD subset of B9, M2, D3's 50 BOLD
-    subjects) need a working point checked against FC as well. Envelope FC of the MEG-like signal
-    is still to be checked (S3).
+- **Connectivity has no measurable structure at `control_v0`, and raising K_gl does not fix it
+  within the criteria.** See [Connectivity check](#connectivity-check) below.
 - **The parameters are far from published WC values**, and the peak sits high in alpha (see
   [control_v0.md](control_v0.md)).
 - **`jitter-v0`, the Yeo-7 assignment and the schema are provisional**, to be fixed at the kick-off
   and by B7.
+
+## Connectivity check
+
+Scripts: [`fc_check.py`](../studies/s2_reference/fc_check.py) (simulations) and
+[`linear_fc.py`](../studies/s2_reference/linear_fc.py) (linear estimate).
+
+The simulations ran K_gl at control_v0's value × 1–16, with no variation, 2 seeds and 320 s per
+run. Each run gave:
+- BOLD FC over 5 min;
+- the amplitude-envelope correlation (AEC) of the current proxy in alpha and beta, plain and
+  pairwise orthogonalised;
+- for both, the correlation over node pairs with log structural connectivity (SC) and with
+  neurolib's empirical HCP FC.
+
+The AEC here is provisional; S3 owns the definition.
+
+| K_gl × | criteria (headroom) | median peak (Hz) | BOLD FC: mean, r with SC, r with empirical | plain AEC alpha / beta: r with SC | orthogonalised AEC: r with SC |
+|---|---|---|---|---|---|
+| 1 | pass | 12.9 | 0.00, 0.00, 0.02 | −0.01 / 0.01 | −0.02 / 0.01 |
+| 2 | pass | 14.1 | 0.00, 0.01, 0.02 | −0.01 / 0.01 | −0.02 / 0.01 |
+| 6 | pass | 14.5 | 0.00, 0.03, 0.04 | 0.02 / 0.02 | −0.02 / 0.00 |
+| 12 | **fail** (min gain 0.04) | – | – | – | – |
+| 16 | **fail** (gain 0) | 15.1 | 0.00, 0.07, 0.09 | 0.24 / 0.35 | −0.01 / 0.03 |
+
+×16 used one seed. For comparison, empirical HCP FC has a mean of 0.34 and correlates with SC at r = 0.46. The SD of
+r over node pairs between seeds is about 0.02.
+
+**Why.** Linearised at its fixed point, `control_v0`'s correlations do follow the connectome
+(r = 0.59 with SC, 0.35 with empirical FC). But their size is tiny: the mean zero-lag correlation
+of E is 0.0004, far below what minutes of data can resolve.
+
+| K_gl × | mean correlation (linear) | slowest mode, decay rate (1/ms) | stable? |
+|---|---|---|---|
+| 1 | 0.0004 | 0.031 | yes |
+| 4 | 0.002 | 0.027 | yes |
+| 8 | 0.006 | 0.021 | yes |
+| 16 | 0.03 | 0.008 | yes |
+| 32 | – | – | no: it oscillates |
+
+Each node's own loops are strong: c_excexc 11, c_inhexc 34, with fast decay. Against them, the
+coupling (K_gl 0.47 × a median row sum of 1.8) is weak. Correlations of a realistic size need the
+network close to its critical point. There:
+- the headroom criterion fails, because halving inhibition tips the network over;
+- the peak leaves alpha, at 14 Hz from 2 × K_gl on.
+
+**Consequence.** `control_v0` suits the spectral, MEG-like projects, but not projects that need
+BOLD FC or envelope FC with structure. That needs a decision on the working point, not a fix in
+S2.
