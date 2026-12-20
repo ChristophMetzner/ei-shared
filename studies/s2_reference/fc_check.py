@@ -12,7 +12,7 @@ noise-free conditions: stable and responsive, also under every full perturbation
 
 The AEC here is a provisional implementation for this check; S3 owns the feature definitions.
 
-usage: python studies/s2_reference/fc_check.py <out-folder>
+usage: python studies/s2_reference/fc_check.py <out-folder> [factor,factor,...]
 """
 
 import math
@@ -134,10 +134,11 @@ def run(factor: float, seed: int, out: Path) -> dict:
 if __name__ == "__main__":
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
-    head = pd.DataFrame(Parallel(n_jobs=3)(delayed(headroom)(f) for f in FACTORS))
+    factors = tuple(float(f) for f in sys.argv[2].split(",")) if len(sys.argv) > 2 else FACTORS
+    head = pd.DataFrame(Parallel(n_jobs=3)(delayed(headroom)(f) for f in factors))
     head.to_parquet(out / "headroom.parquet")
     print(head.round(4).to_string())
-    rows = Parallel(n_jobs=3, batch_size=1)(delayed(run)(f, s, out) for f in FACTORS for s in SEEDS)
+    rows = Parallel(n_jobs=3, batch_size=1)(delayed(run)(f, s, out) for f in factors for s in SEEDS)
     res = pd.DataFrame(rows)
     res.to_parquet(out / "fc.parquet")
     print(res.round(3).to_string())

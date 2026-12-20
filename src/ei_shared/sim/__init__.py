@@ -12,12 +12,13 @@ See docs/s2_reference.md.
 from .cohort import expand, run_cohort
 from .regions import NETWORKS, regions, resolve_nodes
 from .schema import SCHEMA_VERSION, Subject, load_subject
-from .subject import SIM_VERSION, SubjectResult, build, simulate_subject
+from .subject import SIM_VERSION, SubjectResult, bold_rest, build, simulate_subject
 
 __all__ = [
     "NETWORKS",
     "SCHEMA_VERSION",
     "SIM_VERSION",
+    "bold_rest",
     "Subject",
     "SubjectResult",
     "build",

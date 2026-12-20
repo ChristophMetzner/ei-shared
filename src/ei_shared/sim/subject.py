@@ -32,9 +32,9 @@ from ..control import working_point as wp_mod
 from .regions import regions, resolve_nodes
 from .schema import TR_S, Subject
 
-SIM_VERSION = "reference-v0"
+SIM_VERSION = "reference-v1"  # v1: BOLD driven by activity relative to rest (2026-12-20)
 FS_HZ = 1000.0  #: sampling rate of the current proxy
-BOLD_INPUT_SCALE = 50.0  #: neurolib's WC boldInputTransform (E x 50)
+BOLD_INPUT_SCALE = 50.0  #: neurolib's WC boldInputTransform scale; applied to E - E_rest
 
 
 @dataclass
@@ -119,6 +119,23 @@ def _chunks_ms(subject: Subject) -> tuple[list[float], int]:
     return head + [s.epoch_s * 1000] * n_main, len(head)
 
 
+def bold_rest(params: dict, node: dict) -> tuple[np.ndarray, str]:
+    """Each node's resting E for the BOLD input, from a noise-free run of this network.
+
+    The balloon model expects activity relative to rest. neurolib's WC convention, E x 50,
+    drives resting flow to many times baseline at fixed points E ~ 0.1, where BOLD barely
+    responds and BOLD FC collapses (docs/s2_reference.md). The run starts from the subject's own
+    initial state and lasts criteria-v0's ``settle_s``; the rest is the mean E over its last
+    ``settle_window_s``. The source is "fixed_point" if E settled there (peak-to-peak below
+    ``settle_ptp``), else "noise_free_mean" (the mean of a noise-free oscillation or drift).
+    """
+    t = THRESHOLDS
+    r = network.simulate(dict(params, sigma_ou=0.0), node, duration_ms=t["settle_s"] * 1000, seed=0)
+    tail = r.exc[:, -int(round(t["settle_window_s"] * 1000 / r.dt_ms)) :]
+    settled = bool(np.all(tail.max(axis=1) - tail.min(axis=1) < t["settle_ptp"]))
+    return tail.mean(axis=1, keepdims=True), "fixed_point" if settled else "noise_free_mean"
+
+
 def simulate_subject(subject: Subject, keep_raw: bool | None = None) -> SubjectResult:
     """Simulate ``subject``; raw signals are returned if ``keep_raw`` (default: the YAML's)."""
     from neurolib.models.bold import BOLDModel
@@ -133,6 +150,7 @@ def simulate_subject(subject: Subject, keep_raw: bool | None = None) -> SubjectR
 
     stream = signals.CurrentProxyStream(n, dt, FS_HZ)
     bold = BOLDModel(n, dt) if s.bold_s > 0 else None
+    e_rest, rest_source = bold_rest(b.params, b.node) if bold is not None else (None, "")
     psd_sum = None
     kept = []
     sum_e = np.zeros(n)
@@ -143,7 +161,7 @@ def simulate_subject(subject: Subject, keep_raw: bool | None = None) -> SubjectR
     ):
         y = stream.push(r.exc, r.inh)
         if bold is not None:
-            bold.run(r.exc * BOLD_INPUT_SCALE, append=True)
+            bold.run((r.exc - e_rest) * BOLD_INPUT_SCALE, append=True)
         if k < first:
             continue
         sum_e += r.exc.sum(axis=1)
@@ -225,6 +243,7 @@ def simulate_subject(subject: Subject, keep_raw: bool | None = None) -> SubjectR
         "K_gl": float(b.params["K_gl"]),
         "sigma_ou": float(b.params["sigma_ou"]),
         "max_sd_e": max_sd,
+        "bold_rest": rest_source,
         "near_linear": max_sd <= THRESHOLDS["sd_e_max"],
         "clear_peak_share": float((feats["peak_power"] >= THRESHOLDS["clear_peak_power"]).mean()),
         "median_peak_hz": float(feats["peak_hz"].median()),

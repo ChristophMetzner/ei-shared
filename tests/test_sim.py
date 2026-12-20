@@ -9,6 +9,7 @@ from ei_shared.control import working_point as wp
 from ei_shared.io import read_provenance
 from ei_shared.sim import (
     NETWORKS,
+    bold_rest,
     build,
     expand,
     load_subject,
@@ -168,6 +169,22 @@ def test_bold_is_returned_per_tr():
     r = simulate_subject(s)
     assert r.bold.shape == (80, 2)
     assert np.all(np.isfinite(r.bold))
+    assert r.record["bold_rest"] == "fixed_point"
+
+
+def test_bold_input_is_activity_relative_to_rest():
+    s = subject(
+        signals={"epochs": 2, "epoch_s": 2, "transient_s": 2, "bold_s": 4, "bold_discard_s": 2}
+    )
+    b = build(s)
+    e_rest, source = bold_rest(b.params, b.node)
+    assert source == "fixed_point" and e_rest.shape == (80, 1)
+    # with weak noise the noisy run fluctuates around the noise-free fixed point
+    mean_e = simulate_subject(s).features["mean_e"].to_numpy()
+    np.testing.assert_allclose(mean_e, e_rest[:, 0], rtol=0.02)
+    # without noise the input to the balloon model vanishes once settled
+    quiet = network.simulate(dict(b.params, sigma_ou=0.0), b.node, duration_ms=3000, seed=0)
+    assert np.abs(quiet.exc[:, -1000:] - e_rest).max() < 1e-4
 
 
 # cohorts ---------------------------------------------------------------------------------
