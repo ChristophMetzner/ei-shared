@@ -26,7 +26,7 @@ Changes come in as pull requests (e.g. after the week-6 integration day) and are
 | `ei_shared.aln_network` | control | ALN network on the hcp connectome: node "2 Hz s3", regional J_ei gradient, held operating point, noise-free threshold, chunked noise runs, readouts v1 (synaptic-current MEG proxy, envelope-driven BOLD) |
 | `ei_shared.sl` | control | Stuart–Landau network (driven or diffusive coupling, regional damping gradient and frequency draw), threshold `k_crit`, MEG (Re z) and BOLD (\|z\|) readouts |
 | `ei_shared.bold` | control | BOLD from a neural drive (neurolib balloon model, linear regime, TR 0.72 s) and band envelopes |
-| `ei_shared.control.models` | control | The two control models after criteria-v1 from `sl_v1.yaml` and `aln_v1.yaml`: `sl_point`, `sl_run`, `aln_point`, `aln_run` with regional perturbations, `summary_features`; each file holds perturbation sets, tolerance, baseline and reference effects (not released) |
+| `ei_shared.control.models` | control | The two control models after criteria-v1 from `sl_v1.yaml` and `aln_v1.yaml`: `sl_point`, `sl_run`, `aln_point`, `aln_run` with regional perturbations, `summary_features`; each file holds perturbation sets, tolerance, baseline and reference effects. See below |
 | `ei_shared.control` | S2 | Working-point criteria `criteria-v0` and the control working point `control_v0`. See below |
 
 ## S2: reference simulation
@@ -64,8 +64,28 @@ r = network.simulate(params, node, duration_ms=62_000, seed=1)  # drop the first
 
 - Every value, the confirmed baseline (20 seeds × 60 s) and reference effect sizes are in [`control_v0.yaml`](src/ei_shared/control/control_v0.yaml).
 - How it was found: [`docs/control_criteria.md`](docs/control_criteria.md) (criteria and searches), [`docs/control_v0.md`](docs/control_v0.md) (confirmation and choice). Context: [`docs/wc_literature.md`](docs/wc_literature.md), [`docs/control_isp.md`](docs/control_isp.md).
-- **Next control (decided 2026-12-19, not yet released):** driven Stuart–Landau as the reference fit and ALN as the E/I model, see [`docs/control_models.md`](docs/control_models.md). Both are packaged (`ei_shared.control.models`), not yet released; `control_v0` stays the default until then.
+- **Successors (v0.4.0):** driven Stuart–Landau as the reference fit and ALN as the E/I model, see below. `control_v0` stays available, and `ei_shared.sim` still builds its subjects on it.
 - **Not the published WC values.** τ_E/τ_I 24/26 ms and strong inhibition buy the headroom; theses comparing with published fits should say so. Candidate 1919 (10 Hz) is the documented alternate.
+
+## Control models after criteria-v1: `sl_v1` and `aln_v1`
+
+Two controls for different purposes (decision 2026-12-19), both damped networks driven by noise a few per cent below a collective alpha instability, with regional differences along a posterior–anterior or sensory–transmodal gradient:
+
+- **Driven Stuart–Landau (`sl_v1`), the reference fit:** the model that methods and analyses are checked against. It has no E and I populations, so its parameters (damping, frequency) are not E/I.
+- **ALN (`aln_v1`), the E/I model:** AdEx mean-field populations with a regional J_ei gradient, for projects that change E/I explicitly (J_ei, J_ie, τ_si and the other node parameters), with physiological readouts (synaptic-current MEG proxy, envelope-driven BOLD).
+
+```python
+from ei_shared.control import models
+
+out = models.sl_run(120.0, seed=1)  # {"meg", "bold", "z"}; 20 s transient dropped
+out = models.sl_run(120.0, seed=1, perturb={"a": 0.85}, nodes="hubs")
+out = models.aln_run(120.0, seed=1, perturb={"Jei_max": 0.9})  # {"meg", "bold", "rate_e"}
+feats = models.summary_features(out["meg"], out["bold"])
+```
+
+- **Stored values:** [`sl_v1.yaml`](src/ei_shared/control/sl_v1.yaml) and [`aln_v1.yaml`](src/ei_shared/control/aln_v1.yaml) hold each point, a baseline (20 seeds × 120 s), perturbation sets inside the damped range, the tolerance range and reference effects.
+- **Close to threshold by design:** the damped range is narrow (leading mode −0.2 /s for SL, −0.4 /s for ALN, noise-free). Larger perturbations study a regime transition.
+- **How they were chosen:** [`docs/criteria_v1.md`](docs/criteria_v1.md) (criteria), [`docs/control_v2.md`](docs/control_v2.md) (SL), [`docs/aln_assessment.md`](docs/aln_assessment.md) (ALN), [`docs/control_models.md`](docs/control_models.md) (roles, defaults, limitations).
 
 ## D1: single-node regime atlas
 

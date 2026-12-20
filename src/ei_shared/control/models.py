@@ -9,7 +9,8 @@
 >>> w = models.aln_point()                  # node, c_gl, signal_v, offset, sigma_ou (~10 s)
 >>> out = models.aln_run(60.0, seed=1)      # {"meg", "bold", "rate_e"}
 
-Not released yet; ``working_point`` (control_v0, Wilson-Cowan) stays the default until then.
+Released in ei-shared v0.4.0. ``working_point`` (control_v0, Wilson-Cowan) stays available, and
+:mod:`ei_shared.sim` still builds its subjects on it.
 See docs/control_models.md for roles, limitations and how each point was chosen.
 """
 

@@ -12,8 +12,8 @@ The comparison with the reference features is kept locally, outside this reposit
 model-side record is in [`control_v2.md`](control_v2.md) (SL, follow-ups 2–4) and
 [`aln_assessment.md`](aln_assessment.md) (ALN).
 
-Status: not released. `control_v0` (Wilson–Cowan, see the README) stays the released default
-until both models are in a release.
+Status: released in ei-shared v0.4.0 (2026-12-20). `control_v0` (Wilson–Cowan, see the README)
+stays available, and the S2 subject simulator (`ei_shared.sim`) still builds on it.
 
 ## Roles
 
@@ -140,12 +140,11 @@ What the reference effects show:
    [`criteria_v1.md`](criteria_v1.md)).
 2. ~~**SL reference point.**~~ Fixed 2026-12-19: hierarchy, draw 2, 0.98 × k_crit (above). Its
    mean BOLD FC is below the HCP subject range (F1b) at every noise seed.
-3. **Code into ei-shared.** Done 2026-12-19 (not released):
+3. ~~**Code into ei-shared.**~~ Done 2026-12-19, released in v0.4.0 (2026-12-20):
    - `ei_shared.sl`, `ei_shared.aln_network`, `ei_shared.bold`, the gradients in
      `ei_shared.sim.regions`, and the points in `control/sl_v1.yaml` and `control/aln_v1.yaml`
      with `ei_shared.control.models`. The packaged code reproduces the study code bit for bit
      (SL signal, BOLD and growth rate; ALN hold, rates, synaptic input, BOLD and impulse
      response); the study modules now import it.
    - neurolib's MIT notice in network.py is on `main` too (via `s2-reference`, 2026-12-20).
-     Still to do before a release: merge this code, which needs approval.
 4. ~~**Project defaults.**~~ Done 2026-12-19 (see "Project defaults" above).

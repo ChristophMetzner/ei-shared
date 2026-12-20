@@ -1,6 +1,6 @@
 # ALN working point v1: the E/I control model (decision 2026-12-19).
 # Load with ei_shared.control.models.aln_point(). How it was chosen: docs/aln_assessment.md and
-# docs/control_models.md. Not released yet.
+# docs/control_models.md. Released in ei-shared v0.4.0.
 name: aln_v1
 criteria_version: criteria-v1
 simulator:

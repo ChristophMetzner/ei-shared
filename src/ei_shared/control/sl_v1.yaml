@@ -1,6 +1,6 @@
 # Stuart-Landau reference point v1: the reference-fit control (decision 2026-12-19).
 # Load with ei_shared.control.models.sl_point(). How it was chosen: docs/control_models.md and
-# docs/control_v2.md (follow-ups 3-5). Not released yet.
+# docs/control_v2.md (follow-ups 3-5). Released in ei-shared v0.4.0.
 name: sl_v1
 criteria_version: criteria-v1
 model: ei_shared.sl (driven Stuart-Landau, numba integrator)
