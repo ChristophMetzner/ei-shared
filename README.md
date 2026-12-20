@@ -20,7 +20,13 @@ Changes come in as pull requests (e.g. after the week-6 integration day) and are
 | `ei_shared.spectral` | S3 (spectral part) | Spectral features with fixed settings `spectral-v1`: Welch spectrum, relative band power, specparam aperiodic fit and peak. How they were chosen: [`docs/spectral_v1.md`](docs/spectral_v1.md) |
 | `ei_shared.signals` | S2 | Current proxy from E and I activity (Gao et al. 2017 kernels), version 1.0: the LFP-like signal and the MEG-like source signal; a streaming version for long runs |
 | `ei_shared.sim` | S2 | Reference simulation: virtual subjects from YAML (`virtual-subject-v0`), node-level E/I perturbations by network, ground truth, optional BOLD, cohorts. See below |
+| `ei_shared.envelope_fc` | criteria-v1 | Band-limited amplitude-envelope correlation, raw and pairwise-orthogonalised (Hipp et al. 2012), defined as in the MEG reference features (100 Hz, mne FIR, 0.2 Hz envelope low-pass) |
 | `ei_shared.network` | S2 | Wilson–Cowan network with per-node parameters, bit-identical to neurolib 0.6.2 (which allows per-node values only for the external input) |
+| `ei_shared.aln` | control | ALN (AdEx mean-field) network with per-region local parameters (inputs, couplings, synaptic time constants, local delays, adaptation), bit-identical to neurolib 0.6.2 for identical regions; optional recording of the synaptic input to E (`record_every`); adapted from neurolib's integrator (MIT, notice in the module) |
+| `ei_shared.aln_network` | control | ALN network on the hcp connectome: node "2 Hz s3", regional J_ei gradient, held operating point, noise-free threshold, chunked noise runs, readouts v1 (synaptic-current MEG proxy, envelope-driven BOLD) |
+| `ei_shared.sl` | control | Stuart–Landau network (driven or diffusive coupling, regional damping gradient and frequency draw), threshold `k_crit`, MEG (Re z) and BOLD (\|z\|) readouts |
+| `ei_shared.bold` | control | BOLD from a neural drive (neurolib balloon model, linear regime, TR 0.72 s) and band envelopes |
+| `ei_shared.control.models` | control | The two control models after criteria-v1 from `sl_v1.yaml` and `aln_v1.yaml`: `sl_point`, `sl_run`, `aln_point`, `aln_run` with regional perturbations, `summary_features`; each file holds perturbation sets, tolerance, baseline and reference effects (not released) |
 | `ei_shared.control` | S2 | Working-point criteria `criteria-v0` and the control working point `control_v0`. See below |
 
 ## S2: reference simulation
@@ -58,6 +64,7 @@ r = network.simulate(params, node, duration_ms=62_000, seed=1)  # drop the first
 
 - Every value, the confirmed baseline (20 seeds × 60 s) and reference effect sizes are in [`control_v0.yaml`](src/ei_shared/control/control_v0.yaml).
 - How it was found: [`docs/control_criteria.md`](docs/control_criteria.md) (criteria and searches), [`docs/control_v0.md`](docs/control_v0.md) (confirmation and choice). Context: [`docs/wc_literature.md`](docs/wc_literature.md), [`docs/control_isp.md`](docs/control_isp.md).
+- **Next control (decided 2026-12-19, not yet released):** driven Stuart–Landau as the reference fit and ALN as the E/I model, see [`docs/control_models.md`](docs/control_models.md). Both are packaged (`ei_shared.control.models`), not yet released; `control_v0` stays the default until then.
 - **Not the published WC values.** τ_E/τ_I 24/26 ms and strong inhibition buy the headroom; theses comparing with published fits should say so. Candidate 1919 (10 Hz) is the documented alternate.
 
 ## D1: single-node regime atlas

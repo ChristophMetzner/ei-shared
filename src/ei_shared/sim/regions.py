@@ -25,6 +25,18 @@ NETWORKS = (
     "default",
 )
 LOBES = ("frontal", "temporal", "parietal", "occipital", "cingulate", "insula")
+#: Sensory-to-association order of the Yeo-7 networks (Margulies et al. 2016 principal gradient),
+#: a data-free stand-in for a T1w/T2w-type hierarchy: 1 = sensory, 0 = transmodal.
+HIERARCHY = {
+    "visual": 1.0,
+    "somatomotor": 0.8,
+    "dorsal_attention": 0.6,
+    "salience_ventral_attention": 0.5,
+    "limbic": 0.3,
+    "frontoparietal": 0.2,
+    "default": 0.0,
+}
+GRADIENTS = ("pa", "hier")
 
 #: A node selector: "all", "hubs", "network:<name>", "lobe:<name>", or a list of indices/names.
 Selector = str | Sequence[int | str]
@@ -39,6 +51,21 @@ def _table() -> pd.DataFrame:
 def regions() -> pd.DataFrame:
     """One row per node: node, name, hemisphere, lobe, network, MNI centroid and more."""
     return _table().copy()
+
+
+def gradient(kind: str) -> np.ndarray:
+    """Regional gradient in [0, 1] per node (1 = sensory or posterior end).
+
+    ``"pa"``: posterior to anterior, from the MNI y coordinate of each centroid.
+    ``"hier"``: the Yeo-7 network order of :data:`HIERARCHY`.
+    """
+    reg = _table()
+    if kind == "pa":
+        y = reg["y_mni"].to_numpy(dtype=float)
+        return (y.max() - y) / (y.max() - y.min())
+    if kind == "hier":
+        return reg["network"].map(HIERARCHY).to_numpy(dtype=float)
+    raise ValueError(f"unknown gradient {kind!r}; use one of {GRADIENTS}")
 
 
 def names() -> list[str]:

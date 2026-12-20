@@ -22,6 +22,7 @@ dependencies = [
     "pyyaml>=6",
     "pydantic>=2.6",
     "matplotlib>=3.8",
+    "mne>=1.6",
 ]
 
 [dependency-groups]
@@ -47,3 +48,4 @@ select = ["E", "F", "W", "I", "UP", "B", "NPY"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["slow: takes more than about 10 s (deselect with -m \"not slow\")"]

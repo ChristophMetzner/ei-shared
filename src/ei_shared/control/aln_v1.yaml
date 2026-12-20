@@ -1,0 +1,98 @@
+# ALN working point v1: the E/I control model (decision 2026-12-19).
+# Load with ei_shared.control.models.aln_point(). How it was chosen: docs/aln_assessment.md and
+# docs/control_models.md. Not released yet.
+name: aln_v1
+criteria_version: criteria-v1
+simulator:
+  package: neurolib
+  version: 0.6.2
+  model: aln  # parameters not listed below are neurolib 0.6.2 defaults
+  integrator: ei_shared.aln (neurolib's scheme, per-region parameters)
+connectome:
+  dataset: hcp  # neurolib's 80-region dataset
+  n_nodes: 80
+node:  # "2 Hz s3" (ei_shared.aln_network.NODE); currents mV/ms, times ms
+  mue_ext_mean: 0.6992377216990533
+  mui_ext_mean: 0.6538292147715299
+  tau_se: 1.740000463817424
+  tau_si: 19.771345350113545
+  de: 10.86298524410098
+  di: 8.541483598580406
+  Jee_max: 1.5280766031413833
+  Jie_max: 2.4733887622622803
+  Jei_max: -1.771009190390206
+  Jii_max: -1.549858899261268
+  sigmae_ext: 2.892187246783741
+  sigmai_ext: 2.6759543596993263
+gradient:  # Jei_max,n = Jei_max * (lo + (hi - lo) * g_n); "pa_damped_wider"
+  parameter: Jei_max
+  kind: pa  # posterior (g = 1) to anterior (g = 0)
+  lo: 0.92
+  hi: 1.04
+network:
+  signalV: 20.0  # m/s
+  hold: true  # E input offset per region keeps each at its uncoupled E rate (aln_network.hold)
+  c_gl_crit: 0.2295703125  # noise-free threshold at 20 m/s, aln_network.threshold (tol 0.001)
+  c_gl_factor: 0.95
+  sigma_ou: 0.01  # OU input noise on mue and mui
+readouts:  # readouts v1
+  meg: sum of absolute synaptic currents onto E, |Jee seem| + |Jei seim|, 1 kHz
+  bold: balloon model driven by the 1-45 Hz envelope of the MEG readout, TR 0.72 s
+analysis:
+  transient_s: 7.2
+# Project defaults (decision 2026-12-19: perturbation sets inside the damped range). Factors,
+# one parameter at a time, baseline hold kept; "half" on all regions, "full" on the hubs
+# (control_v0's target_nodes). Directions as control_v0 (less I->E, less E->I, slower GABA),
+# except tau_si on the hubs: lengthening it crosses threshold already at x1.05, so "full"
+# shortens it. Jei_max x0.75 on the hubs is marginal noise-free (growth -0.0 /s); the noise
+# keeps it damped (docs/control_models.md). Scan: studies/control_models/perturbation_scan.py.
+perturbations:
+  half: {Jei_max: 0.9, Jie_max: 0.9, tau_si: 1.1}  # all regions
+  full: {Jei_max: 0.75, Jie_max: 0.75, tau_si: 0.75}  # hubs
+# Noise-free, the point is only just damped (slowest mode -0.4 /s): many changes of 5-10 % make
+# the slowest mode grow without noise. Contiguous factor range around 1 (0.75-1.25, step
+# 0.05) that stays damped:
+tolerance:
+  all:
+    Jei_max: [0.75, 1.0]  # and 1.15-1.25; x1.05-1.1 oscillate
+    Jie_max: [0.75, 1.0]
+    tau_si: [1.0, 1.0]  # also damped at x0.75-0.9, 1.1 and 1.2; x0.95, 1.05, 1.15, 1.25 not
+  hubs:
+    Jei_max: [1.0, 1.0]  # x0.75 marginal; x0.8-0.95 and above 1 oscillate
+    Jie_max: [0.75, 1.05]
+    tau_si: [0.75, 1.0]
+# Baseline: 20 seeds (2000-2019) x 120 s; [mean, SD over seeds] of
+# ei_shared.control.models.summary_features (spectral-v1, fit 2-100 Hz: exponents differ
+# from criteria-v1's 2-40 Hz fit). "median" = over all 80 regions, "hubs" = over target nodes.
+# Model-side only. Runs: studies/control_models/baseline_effects.py.
+baseline:
+  median_peak_hz: [10.4537, 0.1592]
+  hubs_peak_hz: [11.2883, 0.1856]
+  median_peak_bw_hz: [4.6704, 0.085]
+  hubs_peak_bw_hz: [4.9981, 0.3984]
+  median_ap_exponent: [2.3537, 0.0082]
+  hubs_ap_exponent: [2.3083, 0.0188]
+  median_relpow_theta: [0.096, 0.0037]
+  hubs_relpow_theta: [0.0395, 0.002]
+  median_relpow_alpha: [0.7686, 0.0076]
+  hubs_relpow_alpha: [0.7503, 0.0114]
+  median_relpow_beta: [0.0723, 0.0015]
+  hubs_relpow_beta: [0.1385, 0.0041]
+  aec_alpha_orth: [0.0377, 0.0057]
+  aec_alpha_raw: [0.0518, 0.0082]
+  bold_fc_mean: [0.082, 0.0255]
+  rate_e_mean: [2.5219, 0.0005]
+# Three largest effects of each perturbation (one parameter at a time), in baseline seed SDs;
+# 10 seeds (2000-2009) each. half_all: the "half" set on all regions, measured on the median
+# region; full_hubs: the "full" set on the hubs, measured on the hub median. Network features
+# (alpha AEC, BOLD FC) count in both. Summary: studies/control_models/summarise.py.
+# rate_e_hz: mean E rate [baseline, perturbed] in Hz (its seed SD is 0.0005 Hz).
+reference_effects:
+  full_hubs:
+    Jei_max: {hubs_relpow_theta: 101.4, hubs_relpow_alpha: -46.3, hubs_ap_exponent: -34.2, rate_e_hz: [2.52, 4.67]}
+    Jie_max: {hubs_relpow_theta: 27.9, hubs_relpow_beta: 9.0, hubs_relpow_alpha: -5.7, rate_e_hz: [2.52, 2.63]}
+    tau_si: {hubs_relpow_beta: 13.7, hubs_relpow_alpha: -10.3, hubs_relpow_theta: 7.1, rate_e_hz: [2.52, 2.63]}
+  half_all:
+    Jei_max: {median_relpow_alpha: -69.4, median_relpow_beta: 54.0, median_relpow_theta: 52.8, rate_e_hz: [2.52, 6.98]}
+    Jie_max: {median_relpow_theta: 15.2, median_relpow_alpha: -14.0, median_relpow_beta: 13.8, rate_e_hz: [2.52, 2.78]}
+    tau_si: {median_relpow_beta: -5.7, median_relpow_alpha: 4.6, median_ap_exponent: 4.4, rate_e_hz: [2.52, 2.3]}
