@@ -39,7 +39,20 @@ def example_task(cfg: DictConfig) -> pd.DataFrame:
     return df
 
 
-TASKS: dict[str, Callable[[DictConfig], pd.DataFrame]] = {"example": example_task}
+def cohort_task(cfg: DictConfig) -> pd.DataFrame:
+    """S2: simulate the cohort in ``cfg.sim``; returns the subjects table."""
+    from .sim import run_cohort
+
+    spec = OmegaConf.to_container(cfg.sim, resolve=True)
+    out = Path(cfg.paths.results_dir) / "cohorts" / spec["cohort"]
+    paths = run_cohort(spec, out, n_jobs=int(cfg.task.get("n_jobs", 1)))
+    return pd.read_parquet(paths["subjects"])
+
+
+TASKS: dict[str, Callable[[DictConfig], pd.DataFrame]] = {
+    "example": example_task,
+    "cohort": cohort_task,
+}
 
 
 def _flatten(d: dict[str, Any], prefix: str = "") -> dict[str, Any]:

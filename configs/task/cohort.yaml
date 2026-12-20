@@ -1,0 +1,4 @@
+# Simulate the cohort in `sim` (S2). Tables go to <results_dir>/cohorts/<sim.cohort>/; the
+# subjects table is also the run's main output (with provenance, logged to MLflow).
+name: cohort
+n_jobs: 1

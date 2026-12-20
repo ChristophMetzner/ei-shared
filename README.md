@@ -18,9 +18,31 @@ Changes come in as pull requests (e.g. after the week-6 integration day) and are
 | `ei_shared.bench` | S6 | Timing and accuracy harness for neurolib Wilson–Cowan runs. `uv run python -m ei_shared.bench --help`; results are collected in [`benchmarks/`](benchmarks/README.md) |
 | `ei_shared.atlas` | D1 | Single-node regime atlas: regimes, validity criteria, prior-range information and spectral features. See below |
 | `ei_shared.spectral` | S3 (spectral part) | Spectral features with fixed settings `spectral-v1`: Welch spectrum, relative band power, specparam aperiodic fit and peak. How they were chosen: [`docs/spectral_v1.md`](docs/spectral_v1.md) |
-| `ei_shared.signals` | (S2) | LFP-like proxy from E and I activity (Gao et al. 2017 kernels); provisional until S2 |
+| `ei_shared.signals` | S2 | Current proxy from E and I activity (Gao et al. 2017 kernels), version 1.0: the LFP-like signal and the MEG-like source signal; a streaming version for long runs |
+| `ei_shared.sim` | S2 | Reference simulation: virtual subjects from YAML (`virtual-subject-v0`), node-level E/I perturbations by network, ground truth, optional BOLD, cohorts. See below |
 | `ei_shared.network` | S2 | Wilson–Cowan network with per-node parameters, bit-identical to neurolib 0.6.2 (which allows per-node values only for the external input) |
 | `ei_shared.control` | S2 | Working-point criteria `criteria-v0` and the control working point `control_v0`. See below |
+
+## S2: reference simulation
+
+One YAML file per virtual subject; the working point `control_v0` is the default. Until B7 delivers its package, simulation projects use this.
+
+```bash
+uv run python -m ei_shared.sim studies/s2_reference/demo_cohort.yaml --out results/cohorts/s2-demo --jobs 3
+uv run python -m ei_shared.run task=cohort sim=reference      # the same through Hydra and MLflow
+```
+
+```python
+from ei_shared import sim
+
+r = sim.simulate_subject(sim.load_subject("subject.yaml"))  # features, ground truth, record
+```
+
+- **Subject** (`virtual-subject-v0`, a draft for the kick-off contract): seed, group, the subject's variation (`jitter-v0`, provisional 5 %), covariates and their effects, perturbations (`parameter`, `factor`, `nodes`: `network:<yeo7>`, `lobe:<name>`, `hubs`, `all` or a list), signal settings.
+- **Run:** 2 s transient, then 4 × 10 s epochs as one continuous, chunked run (about 10 s per subject); optional BOLD (neurolib's Balloon–Windkessel model, one sample per 2 s).
+- **Outputs:** `subjects.parquet` (one row per subject), `features.parquet` (one row per node: spectral features, mean and SD of E, perturbed or not), `ground_truth.parquet` (one row per perturbed node), the YAML of every subject, and raw signals on request.
+- **Regions:** the 80 nodes with names, MNI centroids, lobe and Yeo-7 network ([`regions.csv`](src/ei_shared/sim/regions.csv), from the public AAL2 and Yeo et al. 2011 atlases).
+- Details and checks: [`docs/s2_reference.md`](docs/s2_reference.md); example: [`notebooks/s2_reference.ipynb`](notebooks/s2_reference.ipynb).
 
 ## Control working point `control_v0`
 

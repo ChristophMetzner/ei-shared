@@ -57,3 +57,22 @@ def test_parallel_sweep_on_laptop(tmp_path):
         "seed0.parquet",
         "seed1.parquet",
     ]
+
+
+def test_cohort_task_runs_the_reference_simulation(tmp_path):
+    cfg = load_config(
+        [
+            "task=cohort",
+            "sim=reference",
+            "sim.groups.0.n=1",
+            "sim.groups.1.n=1",
+            "sim.common.signals.epochs=1",
+            "sim.common.signals.epoch_s=2",
+            "sim.common.signals.transient_s=0.2",
+            f"paths.results_dir={tmp_path.as_posix()}",
+            "tracking.enabled=false",
+        ]
+    )
+    subjects = pd.read_parquet(run(cfg))
+    assert subjects["group"].tolist() == ["control", "patient"]
+    assert (tmp_path / "cohorts" / "s2-demo" / "features.parquet").exists()

@@ -9,10 +9,36 @@ node parameter as an array of length N.
 With identical nodes the result equals ``WCModel.run()`` bit for bit (same
 setup, same random numbers, same order of operations; see the tests), so
 everything validated for neurolib holds here too.
+
+The integration loop is adapted from neurolib
+(https://github.com/neurolib-dev/neurolib, models/wc/timeIntegration.py), licensed as follows:
+
+    MIT License
+
+    Copyright (c) 2020 neurolib-dev
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
@@ -51,6 +77,8 @@ class Result:
     exc: np.ndarray  # (nodes, samples), without the initial history
     inh: np.ndarray
     dt_ms: float
+    exc_ou: np.ndarray | None = None  # OU noise state at the end, to continue a run
+    inh_ou: np.ndarray | None = None
 
 
 def default_params(cmat: np.ndarray | None = None, lengths: np.ndarray | None = None) -> dict:
@@ -127,6 +155,8 @@ def simulate(
     excs[:, :startind] = exc_init[:, -1:] if exc_init.shape[1] == 1 else exc_init[:, -startind:]
     inhs[:, :startind] = inh_init[:, -1:] if inh_init.shape[1] == 1 else inh_init[:, -startind:]
 
+    exc_ou = np.array(p["exc_ou"], dtype=float).ravel().copy()
+    inh_ou = np.array(p["inh_ou"], dtype=float).ravel().copy()
     _integrate(
         startind,
         len(t),
@@ -139,14 +169,46 @@ def simulate(
         excs,
         inhs,
         *(arrays[k] for k in NODE_PARAMS),
-        np.array(p["exc_ou"], dtype=float).ravel().copy(),
-        np.array(p["inh_ou"], dtype=float).ravel().copy(),
+        exc_ou,
+        inh_ou,
         float(p["exc_ou_mean"]),
         float(p["inh_ou_mean"]),
         float(p["tau_ou"]),
         float(p["sigma_ou"]),
     )
-    return Result(exc=excs[:, startind:], inh=inhs[:, startind:], dt_ms=dt)
+    return Result(
+        exc=excs[:, startind:], inh=inhs[:, startind:], dt_ms=dt, exc_ou=exc_ou, inh_ou=inh_ou
+    )
+
+
+def chunk_seeds(seed: int, n: int) -> list[int]:
+    """Independent 32-bit seeds for the chunks of one run, derived from ``seed``."""
+    return [int(s) for s in np.random.SeedSequence(seed).generate_state(n)]
+
+
+def simulate_chunked(
+    params: dict | None,
+    node: dict[str, Any] | None,
+    *,
+    chunks_ms: list[float],
+    seed: int,
+    init: tuple[float, float] | None = None,
+) -> Iterator[Result]:
+    """Run the network in consecutive chunks, yielding each chunk's result.
+
+    Each chunk continues the previous one: activity history (for the delays) and the OU noise
+    state carry over, so the chunks form one continuous run with bounded memory. Chunk ``k``
+    draws its noise from ``chunk_seeds(seed, ...)[k]``; without noise the result equals one
+    :func:`simulate` call over the whole duration.
+    """
+    p = default_params() if params is None else dict(params)
+    seeds = chunk_seeds(seed, len(chunks_ms))
+    if min(chunks_ms) < 100:
+        raise ValueError("chunks must be at least 100 ms (longer than the largest delay)")
+    for k, (dur, s) in enumerate(zip(chunks_ms, seeds, strict=True)):
+        r = simulate(p, node, duration_ms=dur, seed=s, init=init if k == 0 else None)
+        p = dict(p, exc_init=r.exc, inh_init=r.inh, exc_ou=r.exc_ou, inh_ou=r.inh_ou)
+        yield r
 
 
 @numba.njit(cache=True)

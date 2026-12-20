@@ -1,0 +1,245 @@
+"""Simulate one virtual subject (S2): parameters, one continuous run, signals, features.
+
+Order of construction, each step multiplying the one before:
+
+1. the working point (``control_v0``), the same in every node;
+2. the subject's variation (``jitter-v0``): one log-normal factor per parameter, optionally
+   one more per node;
+3. covariate effects: ``exp(slope * value)`` per effect;
+4. the perturbation: ``factor`` in the selected nodes (the ground truth).
+
+The run is chunked (``transient_s``, then chunks of ``epoch_s``); activity history and noise
+state carry over, so it is one continuous run with bounded memory. The epochs are the first
+``epochs`` chunks after the transient. Random streams, all from the subject's ``seed``: the noise
+from ``seed`` itself; the variation, connectome jitter, cohort draws and initial state from
+``(seed, 1)``, ``(seed, 2)``, ``(seed, 3)`` and ``(seed, 4)``, so changing one never changes the
+others.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from .. import network, signals, spectral
+from ..control import THRESHOLDS
+from ..control import working_point as wp_mod
+from .regions import regions, resolve_nodes
+from .schema import TR_S, Subject
+
+SIM_VERSION = "reference-v0"
+FS_HZ = 1000.0  #: sampling rate of the current proxy
+BOLD_INPUT_SCALE = 50.0  #: neurolib's WC boldInputTransform (E x 50)
+
+
+@dataclass
+class Built:
+    params: dict[str, Any]
+    node: dict[str, np.ndarray]
+    factors: dict[str, float]  # per-subject factor of each varied parameter (with covariates)
+    perturbed: dict[int, list[int]] = field(default_factory=dict)  # perturbation -> nodes
+
+
+@dataclass
+class SubjectResult:
+    subject: Subject
+    features: pd.DataFrame  # one row per node
+    ground_truth: pd.DataFrame  # one row per perturbed node and perturbation
+    record: dict[str, Any]  # one row of the subjects table
+    epochs: np.ndarray | None = None  # (epochs, nodes, samples) float32, current proxy
+    fs: float = FS_HZ
+    bold: np.ndarray | None = None  # (nodes, samples) float32, one sample per TR
+    tr_s: float = TR_S
+
+
+def _lognormal(rng: np.random.Generator, sd: float, shape=()) -> np.ndarray:
+    return np.exp(sd * rng.standard_normal(shape))
+
+
+def build(subject: Subject) -> Built:
+    """Parameters of the subject, ready for :func:`ei_shared.network.simulate`."""
+    params, node = wp_mod.setup(subject.working_point)
+    n = len(params["Cmat"])
+    arrays = network.node_arrays(params, node, n)
+    var = subject.variation
+
+    rng = np.random.default_rng([subject.seed, 1])
+    factors = {p: float(_lognormal(rng, var.sd)) for p in var.params}
+    node_factors = {
+        p: _lognormal(rng, var.node_sd, n) for p in var.params if p in network.NODE_PARAMS
+    }
+    for e in subject.covariate_effects:
+        f = math.exp(e.slope * subject.covariates[e.covariate])
+        factors[e.parameter] = factors.get(e.parameter, 1.0) * f
+
+    for p, f in factors.items():
+        if p in network.NODE_PARAMS:
+            arrays[p] = arrays[p] * f
+        else:
+            params[p] = float(params[p]) * f
+    for p, f in node_factors.items():
+        arrays[p] = arrays[p] * f
+
+    c = subject.connectome
+    if c.weight_sd > 0 or c.length_sd > 0:
+        rng_c = np.random.default_rng([subject.seed, 2])
+        params["Cmat"] = _jitter(np.asarray(params["Cmat"]), c.weight_sd, rng_c)
+        params["lengthMat"] = _jitter(np.asarray(params["lengthMat"]), c.length_sd, rng_c)
+
+    # neurolib draws a random start on every call; draw it from the subject's own stream
+    rng_i = np.random.default_rng([subject.seed, 4])
+    params["exc_init"] = 0.05 * rng_i.uniform(0, 1, (n, 1))
+    params["inh_init"] = 0.05 * rng_i.uniform(0, 1, (n, 1))
+
+    perturbed = {}
+    for k, pert in enumerate(subject.perturbation):
+        idx = resolve_nodes(pert.nodes, subject.working_point)
+        arrays[pert.parameter][idx] = arrays[pert.parameter][idx] * pert.factor
+        perturbed[k] = idx.tolist()
+    return Built(params=params, node=arrays, factors=factors, perturbed=perturbed)
+
+
+def _jitter(m: np.ndarray, sd: float, rng: np.random.Generator) -> np.ndarray:
+    """Log-normal jitter of every entry; symmetric matrices stay symmetric."""
+    z = rng.standard_normal(m.shape)
+    if np.allclose(m, m.T):
+        z = (z + z.T) / np.sqrt(2)
+    return m * np.exp(sd * z) if sd > 0 else m.copy()
+
+
+def _chunks_ms(subject: Subject) -> tuple[list[float], int]:
+    s = subject.signals
+    n_main = math.ceil(s.run_s / s.epoch_s - 1e-9)
+    head = [s.transient_s * 1000] if s.transient_s > 0 else []
+    return head + [s.epoch_s * 1000] * n_main, len(head)
+
+
+def simulate_subject(subject: Subject, keep_raw: bool | None = None) -> SubjectResult:
+    """Simulate ``subject``; raw signals are returned if ``keep_raw`` (default: the YAML's)."""
+    from neurolib.models.bold import BOLDModel
+
+    t0 = time.perf_counter()
+    keep = subject.signals.keep_raw if keep_raw is None else keep_raw
+    b = build(subject)
+    dt = float(b.params["dt"])
+    n = len(b.params["Cmat"])
+    chunks, first = _chunks_ms(subject)
+    s = subject.signals
+
+    stream = signals.CurrentProxyStream(n, dt, FS_HZ)
+    bold = BOLDModel(n, dt) if s.bold_s > 0 else None
+    psd_sum = None
+    kept = []
+    sum_e = np.zeros(n)
+    sum_e2 = np.zeros(n)
+    count = 0
+    for k, r in enumerate(
+        network.simulate_chunked(b.params, b.node, chunks_ms=chunks, seed=subject.seed)
+    ):
+        y = stream.push(r.exc, r.inh)
+        if bold is not None:
+            bold.run(r.exc * BOLD_INPUT_SCALE, append=True)
+        if k < first:
+            continue
+        sum_e += r.exc.sum(axis=1)
+        sum_e2 += (r.exc**2).sum(axis=1)
+        count += r.exc.shape[1]
+        if k - first < s.epochs:
+            f, p = spectral.psd(y, stream.fs)
+            psd_sum = p if psd_sum is None else psd_sum + p
+            if keep:
+                kept.append(y.astype(np.float32))
+    sd_e = np.sqrt(np.maximum(sum_e2 / count - (sum_e / count) ** 2, 0.0))
+    feats = spectral.features_from_psd(f, psd_sum / s.epochs)
+
+    reg = regions()
+    mask = np.zeros(n, dtype=bool)
+    for idx in b.perturbed.values():
+        mask[idx] = True
+    features = pd.concat(
+        [
+            pd.DataFrame(
+                {
+                    "subject_id": subject.subject_id,
+                    "group": subject.group,
+                    "node": reg["node"],
+                    "name": reg["name"],
+                    "network": reg["network"],
+                    "perturbed": mask,
+                    "mean_e": sum_e / count,
+                    "sd_e": sd_e,
+                }
+            ),
+            feats,
+        ],
+        axis=1,
+    )
+
+    gt_rows = [
+        {
+            "subject_id": subject.subject_id,
+            "perturbation": k,
+            "parameter": pert.parameter,
+            "factor": pert.factor,
+            "label": pert.label,
+            "selector": pert.nodes if isinstance(pert.nodes, str) else "list",
+            "node": i,
+            "name": reg["name"].iloc[i],
+            "network": reg["network"].iloc[i],
+        }
+        for k, pert in enumerate(subject.perturbation)
+        for i in b.perturbed[k]
+    ]
+    gt_cols = ["subject_id", "perturbation", "parameter", "factor", "label", "selector", "node"]
+    ground_truth = pd.DataFrame(gt_rows, columns=[*gt_cols, "name", "network"])
+
+    bold_out = None
+    if bold is not None:
+        t_s = np.asarray(bold.t_BOLD, dtype=float).ravel() / 1000.0
+        start = s.transient_s + s.bold_discard_s
+        keep_idx = np.flatnonzero(t_s > start + 1e-9)[: int(round(s.bold_s / TR_S))]
+        bold_out = np.asarray(bold.BOLD)[:, keep_idx].astype(np.float32)
+
+    max_sd = float(sd_e.max())
+    record = {
+        "subject_id": subject.subject_id,
+        "group": subject.group,
+        "seed": subject.seed,
+        "schema": subject.schema_,
+        "sim_version": SIM_VERSION,
+        "working_point": subject.working_point,
+        "variation": subject.variation.version,
+        "variation_sd": subject.variation.sd,
+        **{f"factor_{p}": f for p, f in b.factors.items()},
+        **{f"cov_{k}": v for k, v in subject.covariates.items()},
+        "n_perturbed_nodes": int(mask.sum()),
+        "perturbation": "; ".join(
+            f"{p.parameter} x{p.factor:g} @ {p.nodes if isinstance(p.nodes, str) else 'list'}"
+            for p in subject.perturbation
+        ),
+        "K_gl": float(b.params["K_gl"]),
+        "sigma_ou": float(b.params["sigma_ou"]),
+        "max_sd_e": max_sd,
+        "near_linear": max_sd <= THRESHOLDS["sd_e_max"],
+        "clear_peak_share": float((feats["peak_power"] >= THRESHOLDS["clear_peak_power"]).mean()),
+        "median_peak_hz": float(feats["peak_hz"].median()),
+        "simulated_s": sum(chunks) / 1000.0,
+        "runtime_s": round(time.perf_counter() - t0, 2),
+        "signal_version": signals.LFP_PROXY_VERSION,
+        "spectral_version": spectral.SPECTRAL_VERSION,
+        "proxy_delay_ms": stream.delay_ms,
+    }
+    return SubjectResult(
+        subject=subject,
+        features=features,
+        ground_truth=ground_truth,
+        record=record,
+        epochs=np.stack(kept) if keep else None,
+        fs=stream.fs,
+        bold=bold_out,
+    )
