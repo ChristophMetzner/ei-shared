@@ -305,4 +305,3 @@ searched for a reference point (`sl_reference_search.py`): K/k_crit 0.95–0.98 
   draw 0 at 0.97–0.98 reach the HCP range of mean BOLD FC, with the width at the 1 Hz floor;
   hierarchy draw 2 at 0.98 has mean BOLD FC 0.19 with alpha width 2.8 Hz, and hierarchy
   draw 0 at 0.95 has 0.12 with 1.6 Hz.
-

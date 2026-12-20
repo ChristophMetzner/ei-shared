@@ -96,4 +96,3 @@ reference_effects:
     Jei_max: {median_relpow_alpha: -69.4, median_relpow_beta: 54.0, median_relpow_theta: 52.8, rate_e_hz: [2.52, 6.98]}
     Jie_max: {median_relpow_theta: 15.2, median_relpow_alpha: -14.0, median_relpow_beta: 13.8, rate_e_hz: [2.52, 2.78]}
     tau_si: {median_relpow_beta: -5.7, median_relpow_alpha: 4.6, median_ap_exponent: 4.4, rate_e_hz: [2.52, 2.3]}
-
