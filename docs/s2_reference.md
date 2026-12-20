@@ -1,4 +1,4 @@
-# S2: reference simulation (`reference-v0`)
+# S2: reference simulation (`reference-v1`)
 
 The reference simulation script of the thesis plan (prep item S2): a neurolib Wilson–Cowan
 wrapper that simulates virtual subjects from YAML at the calibrated working point `control_v0`.
@@ -130,8 +130,18 @@ projects can require a minimum.
     every node and is otherwise identical (tested).
 - **Spectral features** (`spectral-v1`): a Welch spectrum per epoch, averaged over the epochs, then
   one fit per node.
-- **BOLD (optional).** neurolib's Balloon–Windkessel model, driven by 50 × E as in neurolib's WC
-  model. One sample per 2 s. The first `bold_discard_s` after the transient are dropped.
+- **BOLD (optional).** neurolib's Balloon–Windkessel model, driven by 50 × (E − E_rest), i.e.
+  activity relative to rest. One sample per 2 s. The first `bold_discard_s` after the transient
+  are dropped.
+  - E_rest is each node's resting E from a noise-free run of the subject's own network
+    (`sim.bold_rest`: criteria-v0's 3 s settling run, mean over the last 1 s). `subjects.parquet`
+    records the source in `bold_rest`: "fixed_point" if E settled, "noise_free_mean" if the
+    noise-free network oscillates or drifts.
+  - `reference-v1` (2026-12-20) replaced neurolib's WC convention, 50 × E. At a fixed point E is
+    far from 0, so that input drives resting blood flow to many times baseline, where the balloon
+    model barely responds. For one control subject (5 min), the old input gave BOLD a constant
+    offset (mean 0.055) with an SD of 0.00003 over time; the new one fluctuates around 0 with an
+    SD 17× larger. Results made with `reference-v0` BOLD should not be used.
 
 ## Outputs
 
@@ -205,11 +215,12 @@ The AEC here is provisional; S3 owns the definition.
 |---|---|---|---|---|---|
 | 1 | pass | 12.9 | 0.00, 0.00, 0.02 | −0.01 / 0.01 | −0.02 / 0.01 |
 | 2 | pass | 14.1 | 0.00, 0.01, 0.02 | −0.01 / 0.01 | −0.02 / 0.01 |
-| 6 | pass | 14.5 | 0.00, 0.03, 0.04 | 0.02 / 0.02 | −0.02 / 0.00 |
+| 6 | pass | 14.5 | 0.00, 0.03, 0.03 | 0.02 / 0.02 | −0.02 / 0.00 |
 | 12 | **fail** (min gain 0.04) | – | – | – | – |
-| 16 | **fail** (gain 0) | 15.1 | 0.00, 0.07, 0.09 | 0.24 / 0.35 | −0.01 / 0.03 |
+| 16 | **fail** (gain 0) | 15.3 | 0.01, 0.08, 0.07 | 0.24 / 0.35 | −0.01 / 0.03 |
 
-×16 used one seed. For comparison, empirical HCP FC has a mean of 0.34 and correlates with SC at r = 0.46. The SD of
+The BOLD columns were rerun with `reference-v1` (BOLD relative to rest, 2026-12-20; 2 seeds
+for every factor); the envelope-FC columns are unchanged by that fix. For comparison, empirical HCP FC has a mean of 0.34 and correlates with SC at r = 0.46. The SD of
 r over node pairs between seeds is about 0.02.
 
 **Why.** Linearised at its fixed point, `control_v0`'s correlations do follow the connectome
