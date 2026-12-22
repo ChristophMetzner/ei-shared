@@ -2,7 +2,8 @@
 
 The reference simulation script of the thesis plan (prep item S2): it simulates virtual subjects
 from YAML on one of three working points:
-- `aln_v1`, the E/I control model, and the default since `reference-v2` (2026-12-22);
+- `aln_v1`, the E/I control model, and the default since `reference-v2` (2026-12-22, ei-shared
+  v0.5.0);
 - `sl_v1`, the Stuart–Landau reference fit;
 - `control_v0`, the Wilson–Cowan working point, the only one of `virtual-subject-v0` files.
 
