@@ -23,7 +23,9 @@ SHORT = {"epochs": 1, "epoch_s": 2, "transient_s": 0.2}
 
 
 def subject(**kw):
-    data = {"subject_id": "s", "group": "control", "seed": 3, "signals": SHORT}
+    """A control_v0 subject (virtual-subject-v0); sl_v1/aln_v1: tests/test_sim_controls.py."""
+    data = {"schema": "virtual-subject-v0", "subject_id": "s", "group": "control", "seed": 3}
+    data["signals"] = SHORT
     data.update(kw)
     return load_subject(data)
 
@@ -77,7 +79,7 @@ def test_schema_rejects_inconsistent_subjects():
     ]
     for kw in bad:
         with pytest.raises(ValidationError):
-            load_subject({"subject_id": "x", "seed": 1, **kw})
+            load_subject({"schema": "virtual-subject-v0", "subject_id": "x", "seed": 1, **kw})
 
 
 def test_yaml_round_trip():
@@ -192,7 +194,7 @@ def test_bold_input_is_activity_relative_to_rest():
 COHORT = {
     "cohort": "t",
     "seed": 5,
-    "common": {"signals": SHORT},
+    "common": {"schema": "virtual-subject-v0", "signals": SHORT},
     "groups": [
         {"name": "c", "group": "control", "n": 2},
         {

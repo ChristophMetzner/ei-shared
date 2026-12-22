@@ -19,7 +19,7 @@ Changes come in as pull requests (e.g. after the week-6 integration day) and are
 | `ei_shared.atlas` | D1 | Single-node regime atlas: regimes, validity criteria, prior-range information and spectral features. See below |
 | `ei_shared.spectral` | S3 (spectral part) | Spectral features with fixed settings `spectral-v1`: Welch spectrum, relative band power, specparam aperiodic fit and peak. How they were chosen: [`docs/spectral_v1.md`](docs/spectral_v1.md) |
 | `ei_shared.signals` | S2 | Current proxy from E and I activity (Gao et al. 2017 kernels), version 1.0: the LFP-like signal and the MEG-like source signal; a streaming version for long runs |
-| `ei_shared.sim` | S2 | Reference simulation: virtual subjects from YAML (`virtual-subject-v0`), node-level E/I perturbations by network, ground truth, optional BOLD, cohorts. See below |
+| `ei_shared.sim` | S2 | Reference simulation: virtual subjects from YAML (`virtual-subject-v1`) on `aln_v1` (default), `sl_v1` or `control_v0`, node-level perturbations by network, ground truth, optional BOLD, cohorts. See below |
 | `ei_shared.envelope_fc` | criteria-v1 | Band-limited amplitude-envelope correlation, raw and pairwise-orthogonalised (Hipp et al. 2012), defined as in the MEG reference features (100 Hz, mne FIR, 0.2 Hz envelope low-pass) |
 | `ei_shared.network` | S2 | Wilson–Cowan network with per-node parameters, bit-identical to neurolib 0.6.2 (which allows per-node values only for the external input) |
 | `ei_shared.aln` | control | ALN (AdEx mean-field) network with per-region local parameters (inputs, couplings, synaptic time constants, local delays, adaptation), bit-identical to neurolib 0.6.2 for identical regions; optional recording of the synaptic input to E (`record_every`); adapted from neurolib's integrator (MIT, notice in the module) |
@@ -31,10 +31,10 @@ Changes come in as pull requests (e.g. after the week-6 integration day) and are
 
 ## S2: reference simulation
 
-One YAML file per virtual subject; the working point `control_v0` is the default. Until B7 delivers its package, simulation projects use this.
+One YAML file per virtual subject, on the E/I control model `aln_v1` (default), the reference fit `sl_v1`, or `control_v0` (Wilson–Cowan; `virtual-subject-v0` files). Until B7 delivers its package, simulation projects use this.
 
 ```bash
-uv run python -m ei_shared.sim studies/s2_reference/demo_cohort.yaml --out results/cohorts/s2-demo --jobs 3
+uv run python -m ei_shared.sim studies/s2_reference/demo_cohort_aln.yaml --out results/cohorts/s2-demo-aln --jobs 3
 uv run python -m ei_shared.run task=cohort sim=reference      # the same through Hydra and MLflow
 ```
 
@@ -44,9 +44,10 @@ from ei_shared import sim
 r = sim.simulate_subject(sim.load_subject("subject.yaml"))  # features, ground truth, record
 ```
 
-- **Subject** (`virtual-subject-v0`, a draft for the kick-off contract): seed, group, the subject's variation (`jitter-v0`, provisional 5 %), covariates and their effects, perturbations (`parameter`, `factor`, `nodes`: `network:<yeo7>`, `lobe:<name>`, `hubs`, `all` or a list), signal settings.
-- **Run:** 2 s transient, then 4 × 10 s epochs as one continuous, chunked run (about 10 s per subject); optional BOLD (neurolib's Balloon–Windkessel model, one sample per 2 s).
-- **Outputs:** `subjects.parquet` (one row per subject), `features.parquet` (one row per node: spectral features, mean and SD of E, perturbed or not), `ground_truth.parquet` (one row per perturbed node), the YAML of every subject, and raw signals on request.
+- **Subject** (`virtual-subject-v1`, a draft for the kick-off contract): seed, group, working point, the subject's variation, covariates and their effects, perturbations (`parameter`, `factor`, `nodes`: `network:<yeo7>`, `lobe:<name>`, `hubs`, `all` or a list), signal settings.
+- **Variation:** on `sl_v1`/`aln_v1` (`threshold-v0`) each subject's coupling is drawn as a fraction of the noise-free threshold (ALN 0.90–0.98, SL 0.95–0.98), so every unperturbed subject stays damped, plus 1 % node jitter on SL; on `control_v0` `jitter-v0` (5 %).
+- **Run:** 2 s transient, then 4 × 10 s epochs as one continuous run (about 15 s per subject on `aln_v1`/`sl_v1`, 10 s on `control_v0`); optional BOLD (TR 0.72 s on the control models, 2 s on `control_v0`).
+- **Outputs:** `subjects.parquet` (one row per subject), `features.parquet` (one row per node: spectral features of the MEG proxy, mean and SD of the model's activity, perturbed or not), `ground_truth.parquet` (one row per perturbed node), the YAML of every subject, and raw signals on request.
 - **Regions:** the 80 nodes with names, MNI centroids, lobe and Yeo-7 network ([`regions.csv`](src/ei_shared/sim/regions.csv), from the public AAL2 and Yeo et al. 2011 atlases).
 - Details and checks: [`docs/s2_reference.md`](docs/s2_reference.md); example: [`notebooks/s2_reference.ipynb`](notebooks/s2_reference.ipynb).
 
@@ -64,7 +65,7 @@ r = network.simulate(params, node, duration_ms=62_000, seed=1)  # drop the first
 
 - Every value, the confirmed baseline (20 seeds × 60 s) and reference effect sizes are in [`control_v0.yaml`](src/ei_shared/control/control_v0.yaml).
 - How it was found: [`docs/control_criteria.md`](docs/control_criteria.md) (criteria and searches), [`docs/control_v0.md`](docs/control_v0.md) (confirmation and choice). Context: [`docs/wc_literature.md`](docs/wc_literature.md), [`docs/control_isp.md`](docs/control_isp.md).
-- **Successors (v0.4.0):** driven Stuart–Landau as the reference fit and ALN as the E/I model, see below. `control_v0` stays available, and `ei_shared.sim` still builds its subjects on it.
+- **Successors (v0.4.0):** driven Stuart–Landau as the reference fit and ALN as the E/I model, see below. `control_v0` stays available; `ei_shared.sim` runs it for `virtual-subject-v0` files or when a subject names it.
 - **Not the published WC values.** τ_E/τ_I 24/26 ms and strong inhibition buy the headroom; theses comparing with published fits should say so. Candidate 1919 (10 Hz) is the documented alternate.
 
 ## Control models after criteria-v1: `sl_v1` and `aln_v1`

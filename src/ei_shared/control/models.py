@@ -9,8 +9,8 @@
 >>> w = models.aln_point()                  # node, c_gl, signal_v, offset, sigma_ou (~10 s)
 >>> out = models.aln_run(60.0, seed=1)      # {"meg", "bold", "rate_e"}
 
-Released in ei-shared v0.4.0. ``working_point`` (control_v0, Wilson-Cowan) stays available, and
-:mod:`ei_shared.sim` still builds its subjects on it.
+Released in ei-shared v0.4.0. ``working_point`` (control_v0, Wilson-Cowan) stays available.
+:mod:`ei_shared.sim` runs both models (``virtual-subject-v1``) and control_v0.
 See docs/control_models.md for roles, limitations and how each point was chosen.
 """
 
@@ -122,6 +122,48 @@ def _held(name: str) -> tuple[tuple[float, ...], tuple]:
     c_gl = float(w["c_gl_factor"]) * float(w["c_gl_crit"])
     offset, info = aln_network.hold(c_gl, float(w["signalV"]), aln_node(name))
     return tuple(offset.tolist()), tuple(info.items())
+
+
+@cache
+def _hold_table(name: str) -> tuple[np.ndarray, np.ndarray] | None:
+    from importlib.resources import files
+
+    path = files("ei_shared.control") / f"{name}_holds.csv"
+    if not path.is_file():
+        return None
+    with path.open("r", encoding="utf-8") as fh:
+        table = np.loadtxt(fh, delimiter=",", skiprows=1, ndmin=2)
+    return table[:, 0], table[:, 2:]
+
+
+@cache
+def _direct_hold(name: str, fraction: float) -> tuple[float, ...]:
+    from .. import aln_network
+
+    w = load(name)["network"]
+    offset, _ = aln_network.hold(
+        fraction * float(w["c_gl_crit"]), float(w["signalV"]), aln_node(name)
+    )
+    return tuple(offset.tolist())
+
+
+def aln_hold(fraction: float, name: str = ALN_DEFAULT) -> tuple[np.ndarray, str]:
+    """E input offset holding the (unperturbed) ALN point at ``fraction`` x its threshold.
+
+    From the hold table shipped with the package (``<name>_holds.csv``, fractions 0.85-1.00 in
+    steps of 0.01, studies/control_models/aln_holds.py), linearly interpolated between grid
+    points: the interpolated offset matches a direct hold to ~2e-6 and holds the rates as well.
+    Outside the table the hold is computed (about 14 s, cached per process). Returns the offset
+    and its source: "table" or "direct".
+    """
+    table = _hold_table(name)
+    if table is not None:
+        fr, off = table
+        if fr[0] - 1e-9 <= fraction <= fr[-1] + 1e-9:
+            return np.array(
+                [np.interp(fraction, fr, off[:, i]) for i in range(off.shape[1])]
+            ), "table"
+    return np.asarray(_direct_hold(name, round(float(fraction), 6))), "direct"
 
 
 def aln_point(

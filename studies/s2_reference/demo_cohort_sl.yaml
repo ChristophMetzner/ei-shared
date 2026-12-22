@@ -1,0 +1,19 @@
+# A small demonstration cohort for S2 on sl_v1, the Stuart-Landau reference fit (not D3):
+# 6 controls and 6 patients with more damping in the visual network. SL has no E and I, so its
+# perturbations are damping (a; > 1 damps more) and node frequency (f_node). About 1 min on
+# 3 cores.
+cohort: s2-demo-sl
+seed: 20261222
+common:
+  schema: virtual-subject-v1
+  working_point: sl_v1
+  variation: {coupling: [0.95, 0.98], sd: 0.01, params: [a, f_node]}
+  signals: {epochs: 4, epoch_s: 10, transient_s: 2}
+groups:
+  - {name: control, group: control, n: 6}
+  - name: visual
+    group: patient
+    n: 6
+    perturbation:
+      - {parameter: a, factor: [1.1, 1.25, 1.5], label: [mild, moderate, severe],
+         nodes: "network:visual"}
