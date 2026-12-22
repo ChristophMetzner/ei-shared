@@ -11,7 +11,7 @@ from ei_shared import sl
 from ei_shared.control import models
 from ei_shared.sim import build_model, load_subject, resolve_nodes, run_cohort, simulate_subject
 
-SHORT = {"epochs": 1, "epoch_s": 2, "transient_s": 0.2}
+SHORT = {"epochs": 1, "epoch_s": 4, "transient_s": 0.2}
 PERT = {
     "aln_v1": {"parameter": "Jei_max", "factor": 0.7, "nodes": "network:default"},
     "sl_v1": {"parameter": "a", "factor": 1.1, "nodes": "network:visual"},
@@ -143,10 +143,12 @@ def test_simulate_subject_tables_and_record(wp):
     assert r.features.shape[0] == 80 and {f"mean_{key}", f"sd_{key}"} <= set(r.features.columns)
     nodes = resolve_nodes(PERT[wp]["nodes"])
     assert r.features["perturbed"].sum() == len(nodes) == len(r.ground_truth)
-    assert r.epochs.shape == (1, 80, 2000) and r.epochs.dtype == np.float32
+    assert r.epochs.shape == (1, 80, 4000) and r.epochs.dtype == np.float32
     rec = r.record
     assert rec["working_point"] == wp and rec["variation"] == "threshold-v0"
-    assert rec["schema"] == "virtual-subject-v1" and rec["sim_version"] == "reference-v2"
+    assert rec["schema"] == "virtual-subject-v1" and rec["sim_version"] == "reference-v3"
+    assert rec["features_version"] == "features-v0" and "aec_orth_alpha_mean" in rec
+    assert {"alpha_hz", "relpow_high_gamma", "wpli_alpha_strength"} <= set(r.features.columns)
     assert np.isfinite(r.features["peak_hz"]).any()
     again = simulate_subject(s)
     np.testing.assert_array_equal(again.features[f"mean_{key}"], r.features[f"mean_{key}"])

@@ -1,4 +1,4 @@
-# S2: reference simulation (`reference-v2`)
+# S2: reference simulation (`reference-v3`)
 
 The reference simulation script of the thesis plan (prep item S2): it simulates virtual subjects
 from YAML on one of three working points:
@@ -6,6 +6,10 @@ from YAML on one of three working points:
   v0.5.0);
 - `sl_v1`, the Stuart–Landau reference fit;
 - `control_v0`, the Wilson–Cowan working point, the only one of `virtual-subject-v0` files.
+
+Since `reference-v3` (2026-12-22) every subject gets the shared feature set `features-v0`
+(prep item S3, [features_v0.md](features_v0.md)) instead of `spectral-v1`. Epochs must be at least
+4 s long, and the subject-level features are columns of the subjects table.
 
 The two control models are described in [control_models.md](control_models.md); how S2 runs them
 is in [Working points `sl_v1` and `aln_v1`](#working-points-sl_v1-and-aln_v1-virtual-subject-v1)
@@ -106,8 +110,10 @@ Noise: SL from `seed`; ALN from `network.chunk_seeds(seed, ...)`, one seed per 7
   `threshold_ratio` (to the point's) and `threshold_source`; SL adds `growth_rate`,
   `growth_freq_hz` and `damped` (the subject's noise-free leading mode, perturbation included);
   ALN adds `hold` ("table" or "direct");
-- subject-level summaries: `aec_alpha_orth`, `aec_alpha_raw` (mean alpha envelope FC over the
-  epochs) and `bold_fc_mean` (with at least 20 volumes);
+- subject-level features (`features-v0`): e.g. `aec_orth_alpha_mean`, `aec_raw_alpha_mean`,
+  `wpli_alpha_mean` and network means, and `bold_fc_mean` (with at least 20 volumes), see
+  [features_v0.md](features_v0.md). Up to `reference-v2` these were `aec_alpha_orth`,
+  `aec_alpha_raw` and `bold_fc_mean`;
 - `near_linear` and `max_sd_e` (criteria-v0) are `control_v0` only.
 
 **Runtime** (4 × 10 s after 2 s): about 15 s per subject on one core for either model. The demo
@@ -270,8 +276,12 @@ projects can require a minimum.
     trace.
   - Compared with the zero-phase pipeline used for calibration, it lags by a constant 10 ms in
     every node and is otherwise identical (tested).
-- **Spectral features** (`spectral-v1`): a Welch spectrum per epoch, averaged over the epochs, then
-  one fit per node.
+- **Features** (`features-v0`, [features_v0.md](features_v0.md)): the epochs are one contiguous
+  recording, so their spectrum is one Welch estimate over all of them. Spectra, band power and the
+  specparam fit per node; AEC raw and orthogonalised and wPLI in five bands, with node strengths
+  and subject-level means within and between the Yeo-7 networks; BOLD static FC from 20 volumes
+  on. Up to `reference-v2`: `spectral-v1`, a spectrum per epoch averaged over the epochs, and
+  alpha AEC only.
 - **BOLD (optional).** neurolib's Balloon–Windkessel model, driven by 50 × (E − E_rest), i.e.
   activity relative to rest. One sample per 2 s. The first `bold_discard_s` after the transient
   are dropped.
@@ -289,8 +299,8 @@ projects can require a minimum.
 
 | file | rows | content |
 |---|---|---|
-| `subjects.parquet` | one per subject | group, seed, the subject's factors and covariates, perturbation summary, max SD of E and `near_linear`, share of clear peaks, run time, versions |
-| `features.parquet` | one per subject and node | name, network, `perturbed`, mean and SD of E, the `spectral-v1` features |
+| `subjects.parquet` | one per subject | group, seed, the subject's factors and covariates, perturbation summary, max SD of E and `near_linear`, share of clear peaks, the subject-level `features-v0` (medians, connectivity and BOLD FC means), run time, versions |
+| `features.parquet` | one per subject and node | name, network, `perturbed`, mean and SD of E, the node-level `features-v0` (spectral features, connectivity strengths) |
 | `ground_truth.parquet` | one per perturbed node | parameter, factor, label, selector, node, name, network |
 | `subjects/<id>.yaml` | – | each subject in full, re-runnable on its own |
 | `signals/<id>.npz` | – | only with `keep_raw`: `current_proxy` (epochs × nodes × samples, float32), `bold`, `fs`, `tr_s` |

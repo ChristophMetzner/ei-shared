@@ -72,7 +72,7 @@ def test_cohort_task_runs_the_reference_simulation(tmp_path, sim, wp, folder):
             "sim.groups.0.n=1",
             "sim.groups.1.n=1",
             "sim.common.signals.epochs=1",
-            "sim.common.signals.epoch_s=2",
+            "sim.common.signals.epoch_s=4",
             "sim.common.signals.transient_s=0.2",
             f"paths.results_dir={tmp_path.as_posix()}",
             "tracking.enabled=false",

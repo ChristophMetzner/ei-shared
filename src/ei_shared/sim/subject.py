@@ -26,13 +26,14 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .. import connectomes, network, signals, spectral
+from .. import connectomes, features, network, signals
 from ..control import THRESHOLDS
 from ..control import working_point as wp_mod
 from .regions import regions, resolve_nodes
 from .schema import TR_S, Subject
 
-SIM_VERSION = "reference-v2"  # v2: sl_v1 and aln_v1 (2026-12-22); control_v0 runs as in v1
+SIM_VERSION = "reference-v3"  # v3: features-v0 (S3); v2 added sl_v1, aln_v1 (2026-12-22)
+MIN_BOLD_VOLUMES = 20  #: shorter BOLD gets no static FC
 # v1: BOLD driven by activity relative to rest (2026-12-20)
 FS_HZ = 1000.0  #: sampling rate of the current proxy
 BOLD_INPUT_SCALE = 50.0  #: neurolib's WC boldInputTransform scale; applied to E - E_rest
@@ -140,6 +141,28 @@ def bold_rest(params: dict, node: dict) -> tuple[np.ndarray, str]:
     return tail.mean(axis=1, keepdims=True), "fixed_point" if settled else "noise_free_mean"
 
 
+def feature_set(subject: Subject, epochs: np.ndarray, fs: float, bold=None) -> features.FeatureSet:
+    """features-v0 of a subject's MEG-like epochs (contiguous; epochs x regions x samples) and,
+    with at least :data:`MIN_BOLD_VOLUMES` volumes, of its BOLD (static FC)."""
+    reg = regions()
+    rec = features.from_array(
+        epochs, fs, reg["name"], "simulation", reg["network"], contiguous=True,
+        subject_id=subject.subject_id,
+    )  # fmt: skip
+    use_bold = bold if bold is not None and bold.shape[1] >= MIN_BOLD_VOLUMES else None
+    return features.compute(rec, bold=use_bold)
+
+
+def feature_record(fset: features.FeatureSet) -> dict[str, Any]:
+    """The subject-level features for the subjects table, and the legacy peak summary."""
+    skip = {"subject_id", "kind", "n_signals", "n_epochs", "duration_s"}
+    out = {k: v for k, v in fset.subject.items() if k not in skip}
+    out["clear_peak_share"] = float(
+        (fset.nodes["peak_power"] >= THRESHOLDS["clear_peak_power"]).mean()
+    )
+    return out
+
+
 def node_tables(
     subject: Subject,
     perturbed: dict[int, list[int]],
@@ -211,7 +234,6 @@ def simulate_subject(subject: Subject, keep_raw: bool | None = None) -> SubjectR
     stream = signals.CurrentProxyStream(n, dt, FS_HZ)
     bold = BOLDModel(n, dt) if s.bold_s > 0 else None
     e_rest, rest_source = bold_rest(b.params, b.node) if bold is not None else (None, "")
-    psd_sum = None
     kept = []
     sum_e = np.zeros(n)
     sum_e2 = np.zeros(n)
@@ -228,16 +250,8 @@ def simulate_subject(subject: Subject, keep_raw: bool | None = None) -> SubjectR
         sum_e2 += (r.exc**2).sum(axis=1)
         count += r.exc.shape[1]
         if k - first < s.epochs:
-            f, p = spectral.psd(y, stream.fs)
-            psd_sum = p if psd_sum is None else psd_sum + p
-            if keep:
-                kept.append(y.astype(np.float32))
+            kept.append(y.astype(np.float32))
     sd_e = np.sqrt(np.maximum(sum_e2 / count - (sum_e / count) ** 2, 0.0))
-    feats = spectral.features_from_psd(f, psd_sum / s.epochs)
-
-    features, ground_truth, mask = node_tables(
-        subject, b.perturbed, {"mean_e": sum_e / count, "sd_e": sd_e}, feats
-    )
 
     bold_out = None
     if bold is not None:
@@ -245,6 +259,12 @@ def simulate_subject(subject: Subject, keep_raw: bool | None = None) -> SubjectR
         start = s.transient_s + s.bold_discard_s
         keep_idx = np.flatnonzero(t_s > start + 1e-9)[: int(round(s.bold_s / TR_S))]
         bold_out = np.asarray(bold.BOLD)[:, keep_idx].astype(np.float32)
+
+    fset = feature_set(subject, np.stack(kept), stream.fs, bold_out)
+    feats = fset.nodes.drop(columns=["signal", "network"])
+    node_feats, ground_truth, mask = node_tables(
+        subject, b.perturbed, {"mean_e": sum_e / count, "sd_e": sd_e}, feats
+    )
 
     max_sd = float(sd_e.max())
     record = {
@@ -268,17 +288,15 @@ def simulate_subject(subject: Subject, keep_raw: bool | None = None) -> SubjectR
         "max_sd_e": max_sd,
         "bold_rest": rest_source,
         "near_linear": max_sd <= THRESHOLDS["sd_e_max"],
-        "clear_peak_share": float((feats["peak_power"] >= THRESHOLDS["clear_peak_power"]).mean()),
-        "median_peak_hz": float(feats["peak_hz"].median()),
+        **feature_record(fset),
         "simulated_s": sum(chunks) / 1000.0,
         "runtime_s": round(time.perf_counter() - t0, 2),
         "signal_version": signals.LFP_PROXY_VERSION,
-        "spectral_version": spectral.SPECTRAL_VERSION,
         "proxy_delay_ms": stream.delay_ms,
     }
     return SubjectResult(
         subject=subject,
-        features=features,
+        features=node_feats,
         ground_truth=ground_truth,
         record=record,
         epochs=np.stack(kept) if keep else None,

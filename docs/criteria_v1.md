@@ -147,7 +147,9 @@ shared feature set of the projects; criteria-v1 scores against the data with the
   identically to model and data.
 
 The functions are in `studies/criteria_v1/empirical_targets.py` (`fit_region`, `relpow`,
-`region_sets`); they move to the package when the selection script is written.
+`region_sets`). Since 2026-12-22 the same settings are the shared feature set `features-v0`
+(`ei_shared.features`, [features_v0.md](features_v0.md)); a test checks that both give identical
+results.
 
 | Test | Rule (targets: subjects' 5th–95th percentile in the local file) |
 |---|---|

@@ -19,7 +19,7 @@ from ei_shared.sim import (
     simulate_subject,
 )
 
-SHORT = {"epochs": 1, "epoch_s": 2, "transient_s": 0.2}
+SHORT = {"epochs": 1, "epoch_s": 4, "transient_s": 0.2}
 
 
 def subject(**kw):
@@ -155,7 +155,7 @@ def test_subject_is_reproducible_and_ground_truth_matches():
     a, b = simulate_subject(s), simulate_subject(s)
     pd.testing.assert_frame_equal(a.features, b.features)
     assert np.array_equal(a.epochs, b.epochs)
-    assert a.epochs.shape == (1, 80, 2000)
+    assert a.epochs.shape == (1, 80, 4000)
     idx = resolve_nodes("network:default")
     assert a.features["perturbed"].to_numpy().nonzero()[0].tolist() == idx.tolist()
     assert a.ground_truth["node"].tolist() == idx.tolist()
@@ -166,7 +166,7 @@ def test_subject_is_reproducible_and_ground_truth_matches():
 
 def test_bold_is_returned_per_tr():
     s = subject(
-        signals={"epochs": 1, "epoch_s": 2, "transient_s": 2, "bold_s": 4, "bold_discard_s": 2}
+        signals={"epochs": 1, "epoch_s": 4, "transient_s": 2, "bold_s": 4, "bold_discard_s": 2}
     )
     r = simulate_subject(s)
     assert r.bold.shape == (80, 2)
@@ -176,7 +176,7 @@ def test_bold_is_returned_per_tr():
 
 def test_bold_input_is_activity_relative_to_rest():
     s = subject(
-        signals={"epochs": 2, "epoch_s": 2, "transient_s": 2, "bold_s": 4, "bold_discard_s": 2}
+        signals={"epochs": 2, "epoch_s": 4, "transient_s": 2, "bold_s": 4, "bold_discard_s": 2}
     )
     b = build(s)
     e_rest, source = bold_rest(b.params, b.node)

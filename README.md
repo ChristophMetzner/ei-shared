@@ -17,7 +17,8 @@ Changes come in as pull requests (e.g. after the week-6 integration day) and are
 |---|---|---|
 | `ei_shared.bench` | S6 | Timing and accuracy harness for neurolib Wilson–Cowan runs. `uv run python -m ei_shared.bench --help`; results are collected in [`benchmarks/`](benchmarks/README.md) |
 | `ei_shared.atlas` | D1 | Single-node regime atlas: regimes, validity criteria, prior-range information and spectral features. See below |
-| `ei_shared.spectral` | S3 (spectral part) | Spectral features with fixed settings `spectral-v1`: Welch spectrum, relative band power, specparam aperiodic fit and peak. How they were chosen: [`docs/spectral_v1.md`](docs/spectral_v1.md) |
+| `ei_shared.features` | S3 | The shared feature set `features-v0`, the same code for simulated and empirical M/EEG: spectra (band power, specparam, alpha peak), AEC raw and orthogonalised and wPLI in five bands, BOLD static FC, network summaries; input from arrays or MNE. See below |
+| `ei_shared.spectral` | D1 | Spectral features `spectral-v1` (the settings D1 and results before `features-v0` use): [`docs/spectral_v1.md`](docs/spectral_v1.md) |
 | `ei_shared.signals` | S2 | Current proxy from E and I activity (Gao et al. 2017 kernels), version 1.0: the LFP-like signal and the MEG-like source signal; a streaming version for long runs |
 | `ei_shared.sim` | S2 | Reference simulation: virtual subjects from YAML (`virtual-subject-v1`) on `aln_v1` (default), `sl_v1` or `control_v0`, node-level perturbations by network, individual or jittered connectomes, ground truth, optional BOLD, cohorts. See below |
 | `ei_shared.envelope_fc` | criteria-v1 | Band-limited amplitude-envelope correlation, raw and pairwise-orthogonalised (Hipp et al. 2012), defined as in the MEG reference features (100 Hz, mne FIR, 0.2 Hz envelope low-pass) |
@@ -48,9 +49,28 @@ r = sim.simulate_subject(sim.load_subject("subject.yaml"))  # features, ground t
 - **Variation:** on `sl_v1`/`aln_v1` (`threshold-v0`) each subject's coupling is drawn as a fraction of the noise-free threshold (ALN 0.90–0.98, SL 0.95–0.98), so every unperturbed subject stays damped, plus 1 % node jitter on SL; on `control_v0` `jitter-v0` (5 %).
 - **Structure:** the average connectome, one of neurolib's 7 individual HCP connectomes (`connectome: {individual: 0-6 | draw}`), and/or log-normal jitter of weights and lengths. On `sl_v1`/`aln_v1` the coupling is a fraction of the subject's own connectome's threshold: shipped for the individual connectomes, computed per subject with jitter (SL ~10 s, ALN ~5 min).
 - **Run:** 2 s transient, then 4 × 10 s epochs as one continuous run (about 15 s per subject on `aln_v1`/`sl_v1`, 10 s on `control_v0`); optional BOLD (TR 0.72 s on the control models, 2 s on `control_v0`).
-- **Outputs:** `subjects.parquet` (one row per subject), `features.parquet` (one row per node: spectral features of the MEG proxy, mean and SD of the model's activity, perturbed or not), `ground_truth.parquet` (one row per perturbed node), the YAML of every subject, and raw signals on request.
+- **Outputs:** `subjects.parquet` (one row per subject, with the subject-level `features-v0`), `features.parquet` (one row per node: `features-v0` of the MEG proxy, mean and SD of the model's activity, perturbed or not), `ground_truth.parquet` (one row per perturbed node), the YAML of every subject, and raw signals on request.
 - **Regions:** the 80 nodes with names, MNI centroids, lobe and Yeo-7 network ([`regions.csv`](src/ei_shared/sim/regions.csv), from the public AAL2 and Yeo et al. 2011 atlases).
 - Details and checks: [`docs/s2_reference.md`](docs/s2_reference.md); example: [`notebooks/s2_reference.ipynb`](notebooks/s2_reference.ipynb).
+
+## S3: shared feature set `features-v0`
+
+The same features, with the same code and settings, for simulated and empirical M/EEG (`ei_shared.features`). The settings are those of the empirical MEG features' methods note, which criteria-v1 also scores with.
+
+```python
+from ei_shared import features
+
+fs = features.compute(features.from_mne(raw))  # or features.from_array(x, fs, names)
+fs.nodes  # one row per signal
+fs.subject  # subject-level summaries
+features.subject_row(fs)  # one flat row per subject
+```
+
+- **Spectra** (200 Hz, Welch 4 s, 1–90 Hz): relative and absolute power in six bands (gamma split at 45–55 Hz around line noise), specparam fixed-mode fit over 2–40 Hz, the strongest peak and the alpha peak (7–14 Hz).
+- **Connectivity** (100 Hz; delta, theta, alpha 8–12, beta, low gamma): AEC raw and orthogonalised, wPLI. Per signal its strength; per subject the mean, within- and between-network means.
+- **BOLD:** static FC (Pearson) with the same summaries.
+- **Checks:** identical to criteria-v1's functions; known-answer tests for the exponent, the alpha peak, leakage (orthogonalised AEC and wPLI ignore zero-lag mixing) and phase lag; MNE Raw and Epochs.
+- Definitions, outputs and caveats: [`docs/features_v0.md`](docs/features_v0.md). S2 computes `features-v0` for every subject since `reference-v3`.
 
 ## Control working point `control_v0`
 

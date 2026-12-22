@@ -1,7 +1,7 @@
-"""Spectral features with fixed settings (prep item S3, spectral part).
+"""Spectral features with fixed settings spectral-v1 (D1 and results before features-v0).
 
-One set of settings, :data:`SETTINGS`, named by :data:`SPECTRAL_VERSION`, for
-every project that computes spectral features of LFP-like or MEG-like signals:
+The shared feature set of the projects is features-v0 (:mod:`ei_shared.features`, prep item S3,
+2026-12-22). spectral-v1, :data:`SETTINGS`, named by :data:`SPECTRAL_VERSION`:
 
 - Welch power spectrum: 2 s Hann windows, 50 % overlap;
 - relative band power (theta, alpha, beta, gamma) of the power in 1–100 Hz;
