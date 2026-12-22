@@ -9,7 +9,7 @@ simulated and empirical M/EEG: `ei_shared.features`. It is needed by:
 
 S2 computes it for every virtual subject since `reference-v3`.
 
-Decisions 2026-12-22:
+Decisions 2026-12-22, released in ei-shared v0.7.0:
 - **Settings:** those of the methods note of the empirical MEG features, which criteria-v1 also
   scores with. Simulated and empirical data are then treated identically.
 - **Connectivity:** AEC, raw and orthogonalised, in all five bands, plus wPLI.

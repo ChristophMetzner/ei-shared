@@ -7,7 +7,7 @@ from YAML on one of three working points:
 - `sl_v1`, the Stuart–Landau reference fit;
 - `control_v0`, the Wilson–Cowan working point, the only one of `virtual-subject-v0` files.
 
-Since `reference-v3` (2026-12-22) every subject gets the shared feature set `features-v0`
+Since `reference-v3` (2026-12-22, ei-shared v0.7.0) every subject gets the shared feature set `features-v0`
 (prep item S3, [features_v0.md](features_v0.md)) instead of `spectral-v1`. Epochs must be at least
 4 s long, and the subject-level features are columns of the subjects table.
 

@@ -130,8 +130,9 @@ the data, 2 seeds. No forward model in v1.
 
 ## 4. F3: M/EEG spectra
 
-**Settings, as in the features' methods note.** These differ from spectral-v1, which stays the
-shared feature set of the projects; criteria-v1 scores against the data with the data's settings.
+**Settings, as in the features' methods note.** These differ from spectral-v1; criteria-v1 scores
+against the data with the data's settings. Since 2026-12-22 (v0.7.0) they are also the shared
+feature set of the projects, `features-v0` ([features_v0.md](features_v0.md)).
 - **Spectra:** the signal resampled to 200 Hz; Welch with 4 s Hann windows and 50 % overlap,
   over 1–90 Hz.
 - **Relative band power:** trapezoidal band power divided by 1–90 Hz power. Bands: delta 1–4,
