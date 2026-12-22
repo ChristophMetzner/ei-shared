@@ -124,7 +124,9 @@ Decision 2026-12-22. A subject's `connectome` is:
 - `individual: 0`–`6`, one of the 7 individual connectomes in neurolib's `hcp` dataset (public
   data; the average is their mean), or `individual: draw`, one of them drawn from the subject's
   seed. Each is scaled to the average's mean weight and mean length, so they differ from it in
-  pattern only (raw means differ by up to 8 % and 4 %);
+  pattern only (raw means differ by up to 8 % and 4 %). Individual `i` is the i-th by HCP subject
+  ID: 101309, 102311, 102816, 131217, 211619, 213522, 377451 (`connectomes.hcp_ids()`; neurolib
+  lists them in file-system order, which differs between platforms);
 - either of these with log-normal jitter of every weight (`weight_sd`) and length
   (`length_sd`), the same draws as on `control_v0`.
 

@@ -36,6 +36,19 @@ def test_individual_connectomes_share_the_average_scale():
         connectomes.hcp_individual(connectomes.N_HCP)
 
 
+def test_individuals_are_ordered_by_hcp_subject_id():
+    """neurolib lists the subjects in file-system order, which differs between platforms."""
+    from neurolib.utils.loadData import Dataset
+
+    ids = connectomes.hcp_ids()
+    assert list(ids) == sorted(ids) and len(ids) == connectomes.N_HCP
+    ds = Dataset("hcp")
+    for i, sid in enumerate(ids):
+        raw = np.asarray(ds.data["subjects"][sid]["cm"], dtype=float)
+        c, _ = connectomes.hcp_individual(i)
+        assert np.corrcoef(c[OFF], raw[OFF])[0, 1] > 0.9999, sid
+
+
 def test_jitter_is_symmetric_and_reproducible():
     conn = connectomes.average()
     a = connectomes.jitter(conn, 0.25, 0.1, np.random.default_rng([5, 2]))

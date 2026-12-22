@@ -1,7 +1,8 @@
 """Thresholds and ALN hold tables of the control points on neurolib's individual HCP connectomes.
 
 S2 can run a subject on one of the 7 individual connectomes that ship with neurolib's 'hcp'
-dataset (public; ``ei_shared.connectomes``, scaled to the average's mean weight and length).
+dataset (public; ``ei_shared.connectomes``, scaled to the average's mean weight and length;
+individual i is the i-th by HCP subject ID).
 Each subject's coupling is a fraction of the noise-free threshold on its own connectome, which
 moves by several percent between connectomes (ALN more than SL). This computes, per connectome:
 - sl_v1's k_crit (``models.sl_threshold``, relative tolerance 0.002, as for sl_v1);
