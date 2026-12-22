@@ -93,9 +93,30 @@ class _Strict(BaseModel):
 
 
 class Connectome(_Strict):
+    """Structure: the average connectome or one of neurolib's individual HCP connectomes, plus
+    optional log-normal jitter (:mod:`ei_shared.connectomes`)."""
+
     dataset: Literal["hcp"] = "hcp"
+    individual: int | Literal["draw"] | None = Field(
+        None,
+        description="individual HCP connectome 0-6, 'draw' (one from the subject's seed) or "
+        "None (the average); sl_v1 and aln_v1 only",
+    )
     weight_sd: float = Field(0.0, ge=0, description="log-normal jitter of each connection weight")
     length_sd: float = Field(0.0, ge=0, description="log-normal jitter of each fibre length")
+
+    @field_validator("individual")
+    @classmethod
+    def _individual(cls, v):
+        from ..connectomes import N_HCP
+
+        if isinstance(v, int) and not 0 <= v < N_HCP:
+            raise ValueError(f"individual must be 0 to {N_HCP - 1}, 'draw' or null")
+        return v
+
+    @property
+    def jittered(self) -> bool:
+        return self.weight_sd > 0 or self.length_sd > 0
 
 
 class Variation(_Strict):
@@ -243,9 +264,8 @@ class Subject(_Strict):
         for p in self.perturbation:
             if p.parameter not in nodes:
                 raise ValueError(f"{p.parameter!r} is not a node parameter of {self.working_point}")
-        c = self.connectome
-        if fam != "wc" and (c.weight_sd > 0 or c.length_sd > 0):
-            raise ValueError("connectome jitter is only available for control_v0")
+        if fam == "wc" and self.connectome.individual is not None:
+            raise ValueError("individual connectomes are for sl_v1 and aln_v1, not control_v0")
         s = self.signals
         if fam == "wc" and s.bold_s > 0:
             for name in ("epoch_s", "transient_s", "bold_s", "bold_discard_s"):

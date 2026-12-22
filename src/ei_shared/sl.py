@@ -33,21 +33,30 @@ FS_OUT = 1000.0
 COUPLINGS = ("driven", "diffusive")
 
 
-@cache
-def _connectome() -> tuple[np.ndarray, np.ndarray]:
-    p = network.default_params()
-    c = np.asarray(p["Cmat"], dtype=float).copy()
+def normalise(cmat: np.ndarray, lengths: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """SL's connectome form: zero diagonal, off-diagonal mean weight 1, lengths / their mean."""
+    c = np.asarray(cmat, dtype=float).copy()
     np.fill_diagonal(c, 0.0)
     off = ~np.eye(len(c), dtype=bool)
     c = c / c[off].mean()
-    length = np.asarray(p["lengthMat"], dtype=float)
+    length = np.asarray(lengths, dtype=float)
     return c, length / length[off].mean()
+
+
+@cache
+def _connectome() -> tuple[np.ndarray, np.ndarray]:
+    p = network.default_params()
+    return normalise(p["Cmat"], p["lengthMat"])
 
 
 def connectome() -> tuple[np.ndarray, np.ndarray]:
     """Coupling matrix (zero diagonal, off-diagonal mean 1) and fibre lengths / their mean."""
     c, length = _connectome()
     return c.copy(), length.copy()
+
+
+def _conn(conn: tuple[np.ndarray, np.ndarray] | None) -> tuple[np.ndarray, np.ndarray]:
+    return _connectome() if conn is None else normalise(*conn)
 
 
 @numba.njit(cache=True)
@@ -92,15 +101,18 @@ def simulate(
     transient_s: float = 5.0,
     coupling: str = "driven",
     z0_scale: float = 0.01,
+    conn: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> np.ndarray:
     """Complex z at 1 kHz after a transient, shape (80, samples).
 
     ``a`` (1/s) and ``f_node`` (Hz) are scalars or per region; ``k`` the global coupling,
-    ``md_ms`` the mean delay, ``beta`` the noise amplitude. The same seed gives the same run.
+    ``md_ms`` the mean delay, ``beta`` the noise amplitude. ``conn`` is a connectome (weights,
+    lengths; :mod:`ei_shared.connectomes`), normalised by :func:`normalise`; None is the average.
+    The same seed gives the same run.
     """
     if coupling not in COUPLINGS:
         raise ValueError(f"unknown coupling {coupling!r}; use one of {COUPLINGS}")
-    c, lnorm = _connectome()
+    c, lnorm = _conn(conn)
     n = len(c)
     dsteps = np.rint(md_ms / 1000.0 * lnorm / DT_S).astype(np.int64)
     np.fill_diagonal(dsteps, 0)
@@ -125,6 +137,7 @@ def growth_rate(
     md_ms: float,
     coupling: str = "driven",
     duration_s: float = 4.0,
+    conn: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> tuple[float, float]:
     """Linear growth rate (1/s) and frequency (Hz) of the leading network mode.
 
@@ -133,7 +146,7 @@ def growth_rate(
     """
     z = simulate(
         a, f_node, k, md_ms, 0.0, duration_s, seed=0, transient_s=0.0, coupling=coupling,
-        z0_scale=1e-8,
+        z0_scale=1e-8, conn=conn,
     )  # fmt: skip
     t = np.arange(z.shape[1]) / FS_OUT
     h = z.shape[1] // 2
@@ -149,19 +162,24 @@ def k_crit(
     md_ms: float,
     coupling: str = "driven",
     tol: float = 0.01,
+    conn: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> tuple[float, float]:
     """Coupling at which the leading network mode turns unstable, and that mode's frequency (Hz).
 
     Bisection on :func:`growth_rate` to a relative bracket width ``tol``.
     """
-    c, _ = _connectome()
+    c, _ = _conn(conn)
+
+    def rate(k: float) -> tuple[float, float]:
+        return growth_rate(a, f_node, k, md_ms, coupling, conn=conn)
+
     lo, hi = 0.0, 2 * abs(float(np.max(a))) / np.linalg.eigvalsh(c).max()
-    while growth_rate(a, f_node, hi, md_ms, coupling)[0] < 0:
+    while rate(hi)[0] < 0:
         lo, hi = hi, 2 * hi
     while hi - lo > tol * hi:
         mid = 0.5 * (lo + hi)
-        lo, hi = (mid, hi) if growth_rate(a, f_node, mid, md_ms, coupling)[0] < 0 else (lo, mid)
-    return 0.5 * (lo + hi), growth_rate(a, f_node, hi, md_ms, coupling)[1]
+        lo, hi = (mid, hi) if rate(mid)[0] < 0 else (lo, mid)
+    return 0.5 * (lo + hi), rate(hi)[1]
 
 
 def node_arrays(params: dict) -> tuple[np.ndarray, np.ndarray]:

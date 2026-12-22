@@ -48,6 +48,7 @@ subject_id: pat-0007
 group: patient
 seed: 1007
 working_point: aln_v1            # or sl_v1, control_v0
+connectome: {individual: draw}   # optional: an individual HCP connectome, jitter (below)
 variation: {coupling: [0.90, 0.98]}
 perturbation:
   - {parameter: Jei_max, factor: 0.7, nodes: "network:default", label: mild}
@@ -60,7 +61,11 @@ would push many subjects over it: ALN J_ei ×1.05 on all regions already oscilla
   (default SL 0.95–0.98, ALN 0.90–0.98). Every unperturbed subject stays below threshold, and
   subjects differ in how close they are to it, which sets FC strength.
 - **Node jitter**: each of `params` times exp(`sd` · z), z ~ N(0, 1) truncated at ±2 (`sd` 1 %).
-  SL: `a` and `f_node`; the worst case (u 0.98, both factors at −2 SD) is still damped (test).
+  SL: `a` and `f_node`. At u 0.98 the network stays damped with either factor at −2 SD
+  (growth −0.07 /s or less), and with both at −2 SD up to u 0.97 (−0.09 /s or less). The corner
+  u 0.98 with both at −2 SD is neutral: −0.005 /s on the average connectome, up to +0.003 /s on
+  two individual ones (tests). The truncation puts about 2 % of draws at −2 SD for each factor,
+  so about 1 subject in 10 000 lands there.
   ALN: none, because no ALN node parameter stays damped for a 1 % change in both directions
   near ×1 (J_ei rises steeply; J_ie and τ_si are not damped at ×1.05). `node_sd` adds one
   factor per node, as in `jitter-v0`.
@@ -96,7 +101,9 @@ Noise: SL from `seed`; ALN from `network.chunk_seeds(seed, ...)`, one seed per 7
 - the activity columns of the features table are `mean_rate_e`, `sd_rate_e` (ALN, Hz) or
   `mean_amp`, `sd_amp` (SL, |z|), in place of `mean_e`, `sd_e`; spectral features are of the MEG
   proxy;
-- the subjects table has `coupling_fraction` and `coupling`; SL adds `growth_rate`,
+- the subjects table has `coupling_fraction` and `coupling`, and the structure: `connectome`
+  ("average" or "hcp-<i>"), `connectome_jittered`, `threshold` (on the subject's connectome),
+  `threshold_ratio` (to the point's) and `threshold_source`; SL adds `growth_rate`,
   `growth_freq_hz` and `damped` (the subject's noise-free leading mode, perturbation included);
   ALN adds `hold` ("table" or "direct");
 - subject-level summaries: `aec_alpha_orth`, `aec_alpha_raw` (mean alpha envelope FC over the
@@ -107,9 +114,58 @@ Noise: SL from `seed`; ALN from `network.chunk_seeds(seed, ...)`, one seed per 7
 cohorts took 103 s (ALN, 18 subjects) and 80 s (SL, 12) on 6 cores. All SL demo subjects were
 damped (growth −0.3 /s for controls to −1.6 /s at a ×1.5 in the visual network).
 
-**Not for these models yet**: connectome jitter (`weight_sd`, `length_sd` would move the
-threshold; the schema refuses them). The whole run is held in memory, at its peak about 80 MB per
-simulated minute for either model, which matters only for long BOLD runs.
+The whole run is held in memory, at its peak about 80 MB per simulated minute for either model,
+which matters only for long BOLD runs.
+
+### Structure: individual and jittered connectomes
+
+Decision 2026-12-22. A subject's `connectome` is:
+- the average connectome (the default);
+- `individual: 0`–`6`, one of the 7 individual connectomes in neurolib's `hcp` dataset (public
+  data; the average is their mean), or `individual: draw`, one of them drawn from the subject's
+  seed. Each is scaled to the average's mean weight and mean length, so they differ from it in
+  pattern only (raw means differ by up to 8 % and 4 %);
+- either of these with log-normal jitter of every weight (`weight_sd`) and length
+  (`length_sd`), the same draws as on `control_v0`.
+
+Code: `ei_shared.connectomes`. Random stream `(seed, 2)`: the drawn connectome, then the weight
+jitter, then the length jitter.
+
+**Each connectome has its own threshold.** The individual connectomes move the threshold by
+−4.5 % to +2.4 % (SL) and −13.5 % to +11 % (ALN). Weight jitter with SD 0.25 moves SL's by a few
+percent, and SD 0.5 lowers it by 10–20 %; length jitter with SD 0.1 hardly moves it. With one
+coupling for everyone, most ALN subjects on 3 of the 7 connectomes would oscillate. So u is a
+fraction of the subject's own threshold, and every unperturbed subject keeps its distance to it.
+- Individual connectomes: thresholds and ALN hold tables ship with the package
+  (`control/connectome_pool_v1.csv`, `control/aln_v1_holds_hcp-<i>.csv`;
+  `studies/control_models/connectome_pool.py`, about 15 min on 8 cores). On the average
+  connectome the same functions give SL's k_crit exactly and ALN's threshold to 0.08 %, and on
+  every connectome interpolated holds match direct ones to 2e-6. At u 0.90 and 0.98, ALN
+  controls on the two most extreme connectomes (hcp-3, hcp-5) are damped (−0.13 to −0.81 /s,
+  mode 9.6 Hz), with rates held.
+- Jittered connectomes: the threshold is computed per subject (`models.threshold`), SL about
+  10 s, ALN about 5 min (held bisection to 0.0005), and the ALN hold directly (about 14 s).
+  Fine for SL cohorts; for ALN, plan for it (100 subjects ≈ 1.5 h on 6 cores).
+
+**How much the structure changes the outputs** (controls, 2 min, the same seed and so the same
+noise; correlation of each run's pattern with that of the average connectome at u 0.94):
+
+| | ALN | SL |
+|---|---|---|
+| alpha AEC (orth) pattern, individual connectomes | 0.80–0.91 | 0.96–0.99 |
+| BOLD FC pattern, individual connectomes | 0.79–0.92 | 0.96–0.98 |
+| alpha AEC pattern, u 0.90 or 0.98 instead | 0.97 | 0.86–0.94 |
+| alpha AEC pattern, another noise seed | 0.42 | 0.53 |
+| BOLD FC pattern, another noise seed | 0.16 | 0.29 |
+| node alpha share, individual connectomes | ≥ 0.99 | ≥ 0.99 |
+
+On ALN, structure changes FC patterns more than the coupling draw; on SL less. Mean FC across the
+individual connectomes spans about the same range as across u 0.90–0.98. All of this is small next
+to the sampling noise of a 2 min run, so it matters for long runs, or for studies of structure
+itself. Spectra hardly change.
+
+Demo: `studies/s2_reference/demo_cohort_pool.yaml` (aln_v1, drawn connectomes; 12 subjects in
+83 s on 6 cores, every threshold and hold from the tables).
 
 ## The virtual subject (`virtual-subject-v0`)
 

@@ -124,11 +124,92 @@ def _held(name: str) -> tuple[tuple[float, ...], tuple]:
     return tuple(offset.tolist()), tuple(info.items())
 
 
+POOL_FILE = "connectome_pool_v1.csv"
+ALN_THRESHOLD_TOL = 0.0005  # c_gl, for thresholds on other connectomes (about 0.2 %)
+SL_THRESHOLD_TOL = 0.002  # relative, as for sl_v1's k_crit
+
+
+def _label(individual: int | None) -> str:
+    return "average" if individual is None else f"hcp-{individual}"
+
+
 @cache
-def _hold_table(name: str) -> tuple[np.ndarray, np.ndarray] | None:
+def _pool() -> dict[str, dict[str, float]]:
+    """Thresholds on the individual HCP connectomes (``connectome_pool_v1.csv``)."""
     from importlib.resources import files
 
-    path = files("ei_shared.control") / f"{name}_holds.csv"
+    path = files("ei_shared.control") / POOL_FILE
+    if not path.is_file():
+        return {}
+    with path.open("r", encoding="utf-8") as fh:
+        header = fh.readline().strip().split(",")
+        rows = [line.strip().split(",") for line in fh if line.strip()]
+    return {r[0]: {k: float(v) for k, v in zip(header[1:], r[1:], strict=True)} for r in rows}
+
+
+def sl_threshold(name: str = SL_DEFAULT, conn=None) -> float:
+    """k_crit of SL point ``name`` on connectome ``conn`` (weights, lengths; about 10 s)."""
+    from .. import sl
+
+    rec = load(name)
+    a, f_node = sl.node_arrays(rec["node"])
+    net = rec["network"]
+    k, _ = sl.k_crit(
+        a, f_node, float(net["md_ms"]), net["coupling"], tol=SL_THRESHOLD_TOL, conn=conn
+    )
+    return float(k)
+
+
+def aln_threshold(name: str = ALN_DEFAULT, conn=None, hi: float = 0.3) -> float:
+    """Held noise-free threshold c_gl of ALN point ``name`` on ``conn`` (about 4-5 min).
+
+    Bisection with :func:`ei_shared.aln_network.threshold` from [0, hi] to
+    :data:`ALN_THRESHOLD_TOL`; ``hi`` is first raised until the network is above threshold there.
+    """
+    from .. import aln_network as an
+
+    v, node = float(load(name)["network"]["signalV"]), aln_node(name)
+    while True:
+        r = an.response(hi, v, node=node, held=True, conn=conn)
+        if not (r["state"] == "fixed_point" and r["growth"] < 0):
+            break
+        hi *= 1.5
+    thr, _ = an.threshold(v, node, 0.0, hi, tol=ALN_THRESHOLD_TOL, conn=conn)
+    return float(thr)
+
+
+def threshold(name: str, individual: int | None = None, conn=None) -> tuple[float, str]:
+    """Noise-free threshold of point ``name`` (sl_v1: k; aln_v1: c_gl) on a connectome.
+
+    ``conn`` given (e.g. a jittered connectome): computed ("computed"). Otherwise the point's own
+    value for the average connectome (``individual`` None, "point") or the pool table for
+    individual HCP connectome ``individual`` ("table"; computed if the table lacks it).
+    """
+    from .. import connectomes
+
+    fam = "sl" if "k_crit" in load(name)["network"] else "aln"
+    key = "k_crit" if fam == "sl" else "c_gl_crit"
+    if conn is None and individual is None:
+        return float(load(name)["network"][key]), "point"
+    if conn is None:
+        row = _pool().get(_label(individual), {})
+        if f"{name}_{key}" in row:
+            return row[f"{name}_{key}"], "table"
+        conn = connectomes.hcp_individual(individual)
+    if fam == "sl":
+        return sl_threshold(name, conn), "computed"
+    return aln_threshold(name, conn), "computed"
+
+
+def _hold_file(name: str, individual: int | None) -> str:
+    return f"{name}_holds.csv" if individual is None else f"{name}_holds_{_label(individual)}.csv"
+
+
+@cache
+def _hold_table(name: str, individual: int | None = None) -> tuple[np.ndarray, np.ndarray] | None:
+    from importlib.resources import files
+
+    path = files("ei_shared.control") / _hold_file(name, individual)
     if not path.is_file():
         return None
     with path.open("r", encoding="utf-8") as fh:
@@ -137,33 +218,54 @@ def _hold_table(name: str) -> tuple[np.ndarray, np.ndarray] | None:
 
 
 @cache
-def _direct_hold(name: str, fraction: float) -> tuple[float, ...]:
-    from .. import aln_network
+def _direct_hold(name: str, fraction: float, individual: int | None = None) -> tuple[float, ...]:
+    from .. import aln_network, connectomes
 
+    crit, _ = threshold(name, individual)
+    conn = None if individual is None else connectomes.hcp_individual(individual)
     w = load(name)["network"]
-    offset, _ = aln_network.hold(
-        fraction * float(w["c_gl_crit"]), float(w["signalV"]), aln_node(name)
-    )
+    offset, _ = aln_network.hold(fraction * crit, float(w["signalV"]), aln_node(name), conn=conn)
     return tuple(offset.tolist())
 
 
-def aln_hold(fraction: float, name: str = ALN_DEFAULT) -> tuple[np.ndarray, str]:
+def aln_hold(
+    fraction: float,
+    name: str = ALN_DEFAULT,
+    individual: int | None = None,
+    conn=None,
+    crit: float | None = None,
+) -> tuple[np.ndarray, str]:
     """E input offset holding the (unperturbed) ALN point at ``fraction`` x its threshold.
 
-    From the hold table shipped with the package (``<name>_holds.csv``, fractions 0.85-1.00 in
-    steps of 0.01, studies/control_models/aln_holds.py), linearly interpolated between grid
-    points: the interpolated offset matches a direct hold to ~2e-6 and holds the rates as well.
-    Outside the table the hold is computed (about 14 s, cached per process). Returns the offset
-    and its source: "table" or "direct".
+    On the average connectome (``individual`` None) or individual HCP connectome ``individual``:
+    from the hold table shipped with the package (``<name>_holds.csv`` or
+    ``<name>_holds_hcp-<i>.csv``; fractions 0.85-1.00 in steps of 0.01;
+    studies/control_models/aln_holds.py and connectome_pool.py), linearly interpolated between
+    grid points: the interpolated offset matches a direct hold to ~2e-6 and holds the rates as
+    well. Outside the table the hold is computed (about 14 s, cached per process). Returns the
+    offset and its source: "table" or "direct".
+
+    A given ``conn`` (e.g. jittered) is held directly at ``fraction * crit`` (``crit`` its own
+    threshold, :func:`threshold`), uncached.
     """
-    table = _hold_table(name)
+    if conn is not None:
+        from .. import aln_network
+
+        if crit is None:
+            raise ValueError("a given connectome needs its threshold (crit)")
+        w = load(name)["network"]
+        offset, _ = aln_network.hold(
+            fraction * crit, float(w["signalV"]), aln_node(name), conn=conn
+        )
+        return offset, "direct"
+    table = _hold_table(name, individual)
     if table is not None:
         fr, off = table
         if fr[0] - 1e-9 <= fraction <= fr[-1] + 1e-9:
             return np.array(
                 [np.interp(fraction, fr, off[:, i]) for i in range(off.shape[1])]
             ), "table"
-    return np.asarray(_direct_hold(name, round(float(fraction), 6))), "direct"
+    return np.asarray(_direct_hold(name, round(float(fraction), 6), individual)), "direct"
 
 
 def aln_point(
