@@ -1,8 +1,23 @@
 # ei-shared
 
-**Shared simulation layer for the E/I thesis portfolio**
+**Shared simulation and feature layer for the E/I thesis portfolio**
 
-The shared simulation layer used by the thesis projects: parameter sampling, the E/I mapping onto Wilson–Cowan parameters, MEG/LFP/BOLD proxy signals, the shared feature set and ground-truth records. Projects install it at a release tag:
+The code the thesis projects share:
+
+- **Whole-brain models** on the HCP connectome:
+  - `aln_v1`, the E/I control model (ALN, an AdEx mean-field model; the default);
+  - `sl_v1`, a Stuart–Landau comparison model;
+  - `control_v0`, the earlier Wilson–Cowan working point.
+
+  All three have per-region parameters and perturbations and can jitter the connectome; `aln_v1` and `sl_v1` also run on individual HCP connectomes.
+- **Virtual subjects** (S2): subjects and cohorts from YAML, with MEG/LFP-like and BOLD signals and ground-truth records of the perturbed regions.
+- **The shared feature set** `features-v0` (S3): the same spectral and connectivity features for simulated and empirical M/EEG (arrays or MNE), and BOLD FC.
+- **Tools:**
+  - the single-node Wilson–Cowan regime atlas (D1);
+  - the benchmark harness (S6);
+  - the working-point criteria.
+
+Projects install it at a release tag:
 
 ```toml
 [tool.uv.sources]
