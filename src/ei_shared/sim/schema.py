@@ -177,7 +177,7 @@ class Perturbation(_Strict):
 
 class Signals(_Strict):
     epochs: int = Field(4, ge=1)
-    epoch_s: float = Field(10.0, ge=2.0, description="at least one 2 s Welch window")
+    epoch_s: float = Field(10.0, ge=4.0, description="at least one 4 s Welch window (features-v0)")
     transient_s: float = Field(2.0, ge=0.0)
     bold_s: float = Field(0.0, ge=0.0, description="BOLD length kept (0 = no BOLD)")
     bold_discard_s: float = Field(20.0, ge=0.0, description="BOLD start-up dropped first")

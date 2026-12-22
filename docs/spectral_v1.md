@@ -1,7 +1,10 @@
 # Spectral settings v1 (`ei_shared.spectral`)
 
-Step 0 of the control working point and the spectral part of prep item S3. The working point is
-calibrated on peak frequency and aperiodic exponent, so their definitions had to be fixed first.
+Step 0 of the control working point and the first spectral part of prep item S3. The working
+point is calibrated on peak frequency and aperiodic exponent, so their definitions had to be fixed
+first. Since 2026-12-22 the shared feature set of the projects is `features-v0`
+([features_v0.md](features_v0.md)), with the settings of the empirical MEG features; spectral-v1
+stays for D1 and the results computed with it.
 
 ## Settings
 

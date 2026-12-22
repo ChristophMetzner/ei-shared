@@ -35,8 +35,8 @@ from typing import Any
 
 import numpy as np
 
-from .. import connectomes, envelope_fc, network, spectral
-from ..control import THRESHOLDS, models
+from .. import connectomes, network
+from ..control import models
 from .regions import resolve_nodes
 from .schema import TR_MODELS_S, Subject
 
@@ -206,7 +206,7 @@ def _run(subject: Subject, b: BuiltModel) -> dict[str, Any]:
 
 def simulate(subject: Subject, keep_raw: bool | None = None):
     """Simulate ``subject`` (sl_v1 or aln_v1); returns a :class:`~.subject.SubjectResult`."""
-    from .subject import SIM_VERSION, SubjectResult, node_tables
+    from .subject import SIM_VERSION, SubjectResult, feature_record, feature_set, node_tables
 
     t0 = time.perf_counter()
     keep = subject.signals.keep_raw if keep_raw is None else keep_raw
@@ -216,32 +216,18 @@ def simulate(subject: Subject, keep_raw: bool | None = None):
     meg = r["meg"]
 
     n_ep = int(round(s.epoch_s * FS_HZ))
-    psd_sum, kept = None, []
-    for i in range(s.epochs):
-        y = meg[:, i * n_ep : (i + 1) * n_ep]
-        f, p = spectral.psd(y, FS_HZ)
-        psd_sum = p if psd_sum is None else psd_sum + p
-        if keep:
-            kept.append(np.asarray(y, dtype=np.float32))
-    feats = spectral.features_from_psd(f, psd_sum / s.epochs)
+    epochs = np.stack([meg[:, i * n_ep : (i + 1) * n_ep] for i in range(s.epochs)])
+    bold_out = None
+    if r["bold"] is not None:
+        bold_out = np.asarray(r["bold"])[:, : int(round(s.bold_s / TR_MODELS_S))].astype(np.float32)
+    fset = feature_set(subject, epochs, FS_HZ, bold_out)
+    feats = fset.nodes.drop(columns=["signal", "network"])
 
     activity = {}
     for key, x in r["activity"].items():
         activity[f"mean_{key}"] = x.mean(axis=1, dtype=float)
         activity[f"sd_{key}"] = x.std(axis=1, dtype=float)
     features, ground_truth, mask = node_tables(subject, b.perturbed, activity, feats)
-
-    iu = np.triu_indices(len(meg), 1)
-    aec = envelope_fc.band_aec(
-        np.asarray(meg[:, : s.epochs * n_ep], dtype=float),
-        FS_HZ,
-        {"alpha": envelope_fc.BANDS_HZ["alpha"]},
-    )["alpha"]
-    bold_out, bold_fc = None, float("nan")
-    if r["bold"] is not None:
-        bold_out = np.asarray(r["bold"])[:, : int(round(s.bold_s / TR_MODELS_S))].astype(np.float32)
-        if bold_out.shape[1] >= 20:
-            bold_fc = float(np.nanmean(np.corrcoef(bold_out)[iu]))
 
     record = {
         "subject_id": subject.subject_id,
@@ -267,22 +253,17 @@ def simulate(subject: Subject, keep_raw: bool | None = None):
             for p in subject.perturbation
         ),
         **r["diag"],
-        "clear_peak_share": float((feats["peak_power"] >= THRESHOLDS["clear_peak_power"]).mean()),
-        "median_peak_hz": float(feats["peak_hz"].median()),
-        "aec_alpha_orth": float(np.nanmean(aec["orth"][iu])),
-        "aec_alpha_raw": float(np.nanmean(aec["raw"][iu])),
-        "bold_fc_mean": bold_fc,
+        **feature_record(fset),
         "simulated_s": s.transient_s + s.run_s,
         "runtime_s": round(time.perf_counter() - t0, 2),
         "signal_version": SIGNAL_VERSION[b.family],
-        "spectral_version": spectral.SPECTRAL_VERSION,
     }
     return SubjectResult(
         subject=subject,
         features=features,
         ground_truth=ground_truth,
         record=record,
-        epochs=np.stack(kept) if keep else None,
+        epochs=epochs.astype(np.float32) if keep else None,
         fs=FS_HZ,
         bold=bold_out,
         tr_s=TR_MODELS_S,

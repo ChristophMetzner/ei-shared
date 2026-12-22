@@ -10,7 +10,7 @@ from ei_shared.control import models
 from ei_shared.sim import build_model, load_subject, simulate_subject
 
 OFF = ~np.eye(80, dtype=bool)
-SHORT = {"epochs": 1, "epoch_s": 2, "transient_s": 0.2}
+SHORT = {"epochs": 1, "epoch_s": 4, "transient_s": 0.2}
 
 
 def subject(wp="sl_v1", seed=3, **connectome):
