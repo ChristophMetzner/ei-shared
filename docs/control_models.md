@@ -152,6 +152,6 @@ What the reference effects show:
 5. ~~**S2 on the control models.**~~ Done 2026-12-22, released in v0.5.0: `virtual-subject-v1`, variation
    `threshold-v0` (coupling as a fraction of the threshold), ALN hold table
    ([s2_reference.md](s2_reference.md)).
-6. ~~**Connectome variation in S2.**~~ Done 2026-12-22: neurolib's 7 individual HCP connectomes
+6. ~~**Connectome variation in S2.**~~ Done 2026-12-22, released in v0.6.0: neurolib's 7 individual HCP connectomes
    (thresholds and ALN holds shipped) and log-normal jitter, each with its own threshold
    ([s2_reference.md](s2_reference.md#structure-individual-and-jittered-connectomes)).

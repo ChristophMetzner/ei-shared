@@ -119,7 +119,7 @@ which matters only for long BOLD runs.
 
 ### Structure: individual and jittered connectomes
 
-Decision 2026-12-22. A subject's `connectome` is:
+Decision 2026-12-22, released in ei-shared v0.6.0. A subject's `connectome` is:
 - the average connectome (the default);
 - `individual: 0`–`6`, one of the 7 individual connectomes in neurolib's `hcp` dataset (public
   data; the average is their mean), or `individual: draw`, one of them drawn from the subject's

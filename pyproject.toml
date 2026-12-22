@@ -1,6 +1,6 @@
 [project]
 name = "ei-shared"
-version = "0.5.0"
+version = "0.6.0"
 description = "Shared simulation layer for the E/I thesis portfolio"
 readme = "README.md"
 license = "MIT"
