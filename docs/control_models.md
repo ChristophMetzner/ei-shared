@@ -13,7 +13,8 @@ model-side record is in [`control_v2.md`](control_v2.md) (SL, follow-ups 2–4) 
 [`aln_assessment.md`](aln_assessment.md) (ALN).
 
 Status: released in ei-shared v0.4.0 (2026-12-20). `control_v0` (Wilson–Cowan, see the README)
-stays available, and the S2 subject simulator (`ei_shared.sim`) still builds on it.
+stays available. The S2 subject simulator (`ei_shared.sim`) runs both models since `reference-v2`
+(2026-12-22; `aln_v1` by default, see [s2_reference.md](s2_reference.md)).
 
 ## Roles
 
@@ -148,3 +149,6 @@ What the reference effects show:
      response); the study modules now import it.
    - neurolib's MIT notice in network.py is on `main` too (via `s2-reference`, 2026-12-20).
 4. ~~**Project defaults.**~~ Done 2026-12-19 (see "Project defaults" above).
+5. ~~**S2 on the control models.**~~ Done 2026-12-22: `virtual-subject-v1`, variation
+   `threshold-v0` (coupling as a fraction of the threshold), ALN hold table
+   ([s2_reference.md](s2_reference.md)).

@@ -1,0 +1,17 @@
+# S2 reference simulation on control_v0 (Wilson-Cowan, virtual-subject-v0); see
+# docs/s2_reference.md.
+# Run with: uv run python -m ei_shared.run task=cohort sim=reference_v0
+# Override on the command line, e.g. sim.groups.0.n=50 or sim.seed=7.
+cohort: s2-demo
+seed: 20261216
+common:
+  schema: virtual-subject-v0
+  variation: {sd: 0.05}
+  signals: {epochs: 4, epoch_s: 10, transient_s: 2}
+groups:
+  - {name: control, group: control, n: 6}
+  - name: patient
+    group: patient
+    n: 6
+    perturbation:
+      - {parameter: c_inhexc, factor: 0.75, label: moderate, nodes: "network:default"}

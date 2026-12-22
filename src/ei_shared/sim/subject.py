@@ -32,7 +32,8 @@ from ..control import working_point as wp_mod
 from .regions import regions, resolve_nodes
 from .schema import TR_S, Subject
 
-SIM_VERSION = "reference-v1"  # v1: BOLD driven by activity relative to rest (2026-12-20)
+SIM_VERSION = "reference-v2"  # v2: sl_v1 and aln_v1 (2026-12-22); control_v0 runs as in v1
+# v1: BOLD driven by activity relative to rest (2026-12-20)
 FS_HZ = 1000.0  #: sampling rate of the current proxy
 BOLD_INPUT_SCALE = 50.0  #: neurolib's WC boldInputTransform scale; applied to E - E_rest
 
@@ -62,7 +63,14 @@ def _lognormal(rng: np.random.Generator, sd: float, shape=()) -> np.ndarray:
 
 
 def build(subject: Subject) -> Built:
-    """Parameters of the subject, ready for :func:`ei_shared.network.simulate`."""
+    """Parameters of a control_v0 subject, ready for :func:`ei_shared.network.simulate`.
+
+    sl_v1 and aln_v1 subjects: :func:`ei_shared.sim.controls.build_model`.
+    """
+    if subject.family != "wc":
+        raise ValueError(
+            f"build is for control_v0; use controls.build_model for {subject.working_point}"
+        )
     params, node = wp_mod.setup(subject.working_point)
     n = len(params["Cmat"])
     arrays = network.node_arrays(params, node, n)
@@ -136,8 +144,64 @@ def bold_rest(params: dict, node: dict) -> tuple[np.ndarray, str]:
     return tail.mean(axis=1, keepdims=True), "fixed_point" if settled else "noise_free_mean"
 
 
+def node_tables(
+    subject: Subject,
+    perturbed: dict[int, list[int]],
+    activity: dict[str, np.ndarray],
+    feats: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame, np.ndarray]:
+    """The per-node features table, the ground truth and the mask of perturbed nodes."""
+    reg = regions()
+    n = len(reg)
+    mask = np.zeros(n, dtype=bool)
+    for idx in perturbed.values():
+        mask[idx] = True
+    features = pd.concat(
+        [
+            pd.DataFrame(
+                {
+                    "subject_id": subject.subject_id,
+                    "group": subject.group,
+                    "node": reg["node"],
+                    "name": reg["name"],
+                    "network": reg["network"],
+                    "perturbed": mask,
+                    **activity,
+                }
+            ),
+            feats,
+        ],
+        axis=1,
+    )
+    gt_rows = [
+        {
+            "subject_id": subject.subject_id,
+            "perturbation": k,
+            "parameter": pert.parameter,
+            "factor": pert.factor,
+            "label": pert.label,
+            "selector": pert.nodes if isinstance(pert.nodes, str) else "list",
+            "node": i,
+            "name": reg["name"].iloc[i],
+            "network": reg["network"].iloc[i],
+        }
+        for k, pert in enumerate(subject.perturbation)
+        for i in perturbed[k]
+    ]
+    gt_cols = ["subject_id", "perturbation", "parameter", "factor", "label", "selector", "node"]
+    ground_truth = pd.DataFrame(gt_rows, columns=[*gt_cols, "name", "network"])
+    return features, ground_truth, mask
+
+
 def simulate_subject(subject: Subject, keep_raw: bool | None = None) -> SubjectResult:
-    """Simulate ``subject``; raw signals are returned if ``keep_raw`` (default: the YAML's)."""
+    """Simulate ``subject``; raw signals are returned if ``keep_raw`` (default: the YAML's).
+
+    control_v0 subjects run here; sl_v1 and aln_v1 subjects in :mod:`ei_shared.sim.controls`.
+    """
+    if subject.family != "wc":
+        from . import controls
+
+        return controls.simulate(subject, keep_raw)
     from neurolib.models.bold import BOLDModel
 
     t0 = time.perf_counter()
@@ -175,46 +239,9 @@ def simulate_subject(subject: Subject, keep_raw: bool | None = None) -> SubjectR
     sd_e = np.sqrt(np.maximum(sum_e2 / count - (sum_e / count) ** 2, 0.0))
     feats = spectral.features_from_psd(f, psd_sum / s.epochs)
 
-    reg = regions()
-    mask = np.zeros(n, dtype=bool)
-    for idx in b.perturbed.values():
-        mask[idx] = True
-    features = pd.concat(
-        [
-            pd.DataFrame(
-                {
-                    "subject_id": subject.subject_id,
-                    "group": subject.group,
-                    "node": reg["node"],
-                    "name": reg["name"],
-                    "network": reg["network"],
-                    "perturbed": mask,
-                    "mean_e": sum_e / count,
-                    "sd_e": sd_e,
-                }
-            ),
-            feats,
-        ],
-        axis=1,
+    features, ground_truth, mask = node_tables(
+        subject, b.perturbed, {"mean_e": sum_e / count, "sd_e": sd_e}, feats
     )
-
-    gt_rows = [
-        {
-            "subject_id": subject.subject_id,
-            "perturbation": k,
-            "parameter": pert.parameter,
-            "factor": pert.factor,
-            "label": pert.label,
-            "selector": pert.nodes if isinstance(pert.nodes, str) else "list",
-            "node": i,
-            "name": reg["name"].iloc[i],
-            "network": reg["network"].iloc[i],
-        }
-        for k, pert in enumerate(subject.perturbation)
-        for i in b.perturbed[k]
-    ]
-    gt_cols = ["subject_id", "perturbation", "parameter", "factor", "label", "selector", "node"]
-    ground_truth = pd.DataFrame(gt_rows, columns=[*gt_cols, "name", "network"])
 
     bold_out = None
     if bold is not None:

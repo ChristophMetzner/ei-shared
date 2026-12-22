@@ -2,6 +2,7 @@ import subprocess
 import sys
 
 import pandas as pd
+import pytest
 from conftest import load_config
 
 from ei_shared.io import read_provenance
@@ -59,11 +60,15 @@ def test_parallel_sweep_on_laptop(tmp_path):
     ]
 
 
-def test_cohort_task_runs_the_reference_simulation(tmp_path):
+@pytest.mark.parametrize(
+    ("sim", "wp", "folder"),
+    [("reference", "aln_v1", "s2-demo-aln"), ("reference_v0", "control_v0", "s2-demo")],
+)
+def test_cohort_task_runs_the_reference_simulation(tmp_path, sim, wp, folder):
     cfg = load_config(
         [
             "task=cohort",
-            "sim=reference",
+            f"sim={sim}",
             "sim.groups.0.n=1",
             "sim.groups.1.n=1",
             "sim.common.signals.epochs=1",
@@ -75,4 +80,5 @@ def test_cohort_task_runs_the_reference_simulation(tmp_path):
     )
     subjects = pd.read_parquet(run(cfg))
     assert subjects["group"].tolist() == ["control", "patient"]
-    assert (tmp_path / "cohorts" / "s2-demo" / "features.parquet").exists()
+    assert subjects["working_point"].tolist() == [wp, wp]
+    assert (tmp_path / "cohorts" / folder / "features.parquet").exists()

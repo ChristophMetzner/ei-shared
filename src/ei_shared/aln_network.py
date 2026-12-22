@@ -20,6 +20,7 @@ How the node, gradient and readouts were chosen: docs/aln_assessment.md, docs/co
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from functools import lru_cache
 
 import numpy as np
@@ -238,6 +239,11 @@ def threshold(
     return hi, below
 
 
+def n_chunks_of(total_s: float) -> int:
+    """Chunks of one :func:`simulate` run, the transient included (seeds it needs)."""
+    return int(np.ceil(total_s * 1000.0 / CHUNK_MS)) + 1
+
+
 def simulate(
     node: dict,
     c_gl: float,
@@ -247,12 +253,15 @@ def simulate(
     seed: int,
     total_s: float,
     syn_s: float = 0.0,
+    chunk_seeds: Sequence[int] | None = None,
 ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
     """E rates (Hz) at 1 kHz after a 7.2 s transient, float32, shape (regions, samples).
 
     Noise: OU input sigma_ou on mue and mui of every region; chunk k (0 = transient) uses seed
-    100000 * seed + k. With syn_s > 0 also returns the synaptic input to E over the first syn_s
-    seconds, float32, shape (2, regions, samples): [0] Jee_max * seem, [1] Jei_max * seim (mV/ms).
+    100000 * seed + k, or ``chunk_seeds[k]`` if given (at least :func:`n_chunks_of` 32-bit
+    seeds, e.g. from :func:`ei_shared.network.chunk_seeds`; then ``seed`` is not used). With
+    syn_s > 0 also returns the synaptic input to E over the first syn_s seconds, float32, shape
+    (2, regions, samples): [0] Jee_max * seem, [1] Jei_max * seim (mV/ms).
     """
     from . import aln
 
@@ -260,12 +269,14 @@ def simulate(
     q["ext_exc_current"] = 0.0 if offset is None else np.asarray(offset, dtype=float)[:, None]
     dt = float(q["dt"])
     every = int(round(1000.0 / (FS_OUT * dt)))
-    n_chunks = int(np.ceil(total_s * 1000.0 / CHUNK_MS))
+    n_chunks = n_chunks_of(total_s) - 1
+    if chunk_seeds is not None and len(chunk_seeds) < n_chunks + 1:
+        raise ValueError(f"need {n_chunks + 1} chunk seeds, got {len(chunk_seeds)}")
     out, syn = [], []
     n_syn = int(round(syn_s * FS_OUT))
     for k in range(n_chunks + 1):
         q["duration"] = TRANSIENT_MS if k == 0 else CHUNK_MS
-        q["seed"] = 100000 * seed + k
+        q["seed"] = 100000 * seed + k if chunk_seeds is None else int(chunk_seeds[k])
         rec = k > 0 and sum(x.shape[2] for x in syn) < n_syn
         res = aln.time_integration(q, record_every=every if rec else 0)
         if rec:
@@ -305,12 +316,17 @@ def readouts(
     seed: int,
     total_s: float,
     discard_s: float = 20.0,
+    chunk_seeds: Sequence[int] | None = None,
 ) -> dict[str, np.ndarray]:
     """Readouts v1 of one run: "meg" (syn_abs, 1 kHz, float32), "bold" (TR 0.72 s), "rate_e".
 
     BOLD is driven by the 1-45 Hz Hilbert envelope of syn_abs (broadband band-limited power).
+    ``chunk_seeds`` as in :func:`simulate`.
     """
-    e, s = simulate(node, c_gl, signal_v, offset, sigma_ou, seed, total_s, syn_s=total_s)
+    e, s = simulate(
+        node, c_gl, signal_v, offset, sigma_ou, seed, total_s, syn_s=total_s,
+        chunk_seeds=chunk_seeds,
+    )  # fmt: skip
     meg = syn_abs(s)
     del s
     drive = _bold.band_envelope(meg, BOLD_BAND, FS_OUT)

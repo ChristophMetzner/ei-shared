@@ -1,0 +1,29 @@
+# A small demonstration cohort for S2 on aln_v1, the E/I control model (not D3): 6 controls,
+# 6 patients with the same target nodes, 6 with patient-specific nodes. Less inhibition onto E
+# (J_ei) in the default network, at factors that keep the network damped (tolerance scan).
+# About 2 min on 3 cores.
+cohort: s2-demo-aln
+seed: 20261222
+common:
+  schema: virtual-subject-v1
+  working_point: aln_v1
+  variation: {coupling: [0.90, 0.98]}  # threshold-v0: fraction of the noise-free threshold
+  signals: {epochs: 4, epoch_s: 10, transient_s: 2}
+groups:
+  - {name: control, group: control, n: 6}
+  - name: same_nodes
+    group: patient
+    n: 6
+    perturbation:
+      - {parameter: Jei_max, factor: [0.7, 0.6, 0.5], label: [mild, moderate, severe],
+         nodes: "network:default"}
+  - name: specific_nodes
+    group: patient
+    n: 6
+    perturbation:
+      - {parameter: Jei_max, factor: 0.6, label: moderate,
+         nodes: {from: "network:default", fraction: 0.5}}
+covariates:
+  age_like: {uniform: [0, 1]}
+covariate_effects:
+  - {covariate: age_like, parameter: coupling, slope: -0.05}  # up to 5 % further from threshold

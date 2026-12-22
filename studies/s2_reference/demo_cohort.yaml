@@ -1,8 +1,9 @@
-# A small demonstration cohort for S2 (not D3): 6 controls, 6 patients with the same target
+# A small demonstration cohort for S2 on control_v0 (not D3): 6 controls, 6 patients with the same target
 # nodes, 6 with patient-specific nodes. About 1 min on 3 cores.
 cohort: s2-demo
 seed: 20261216
 common:
+  schema: virtual-subject-v0  # control_v0 (Wilson-Cowan)
   variation: {sd: 0.05}
   signals: {epochs: 4, epoch_s: 10, transient_s: 2}
 groups:

@@ -1,7 +1,14 @@
-# S2: reference simulation (`reference-v1`)
+# S2: reference simulation (`reference-v2`)
 
-The reference simulation script of the thesis plan (prep item S2): a neurolib Wilson–Cowan
-wrapper that simulates virtual subjects from YAML at the calibrated working point `control_v0`.
+The reference simulation script of the thesis plan (prep item S2): it simulates virtual subjects
+from YAML on one of three working points:
+- `aln_v1`, the E/I control model, and the default since `reference-v2` (2026-12-22);
+- `sl_v1`, the Stuart–Landau reference fit;
+- `control_v0`, the Wilson–Cowan working point, the only one of `virtual-subject-v0` files.
+
+The two control models are described in [control_models.md](control_models.md); how S2 runs them
+is in [Working points `sl_v1` and `aln_v1`](#working-points-sl_v1-and-aln_v1-virtual-subject-v1)
+below. The rest of this note describes S2 on `control_v0`, where it started.
 B4, B6 and B9–B12 use it until B7 delivers the shared package, and B7 starts from it. It is
 deliberately small. The following are B7's thesis work:
 - a calibrated prior;
@@ -14,9 +21,10 @@ Code: `ei_shared.sim`. Example: [`notebooks/s2_reference.ipynb`](../notebooks/s2
 
 ```bash
 # a subject or a cohort; results, the YAML of every subject and provenance go to --out
-uv run python -m ei_shared.sim studies/s2_reference/demo_cohort.yaml --out results/cohorts/s2-demo --jobs 3
-# the same through Hydra (logged to MLflow); the cohort spec is configs/sim/reference.yaml
+uv run python -m ei_shared.sim studies/s2_reference/demo_cohort_aln.yaml --out results/cohorts/s2-demo-aln --jobs 3
+# the same through Hydra (logged to MLflow); the cohort spec is configs/sim/reference.yaml (aln_v1)
 uv run python -m ei_shared.run task=cohort sim=reference sim.groups.0.n=20
+# control_v0: demo_cohort.yaml, or sim=reference_v0; sl_v1: demo_cohort_sl.yaml
 ```
 
 ```python
@@ -26,6 +34,81 @@ s = sim.load_subject("subject.yaml")
 r = sim.simulate_subject(s)  # r.features, r.ground_truth, r.record; r.epochs, r.bold if asked
 sim.run_cohort("cohort.yaml", "results/cohorts/x", n_jobs=3)
 ```
+
+## Working points `sl_v1` and `aln_v1` (`virtual-subject-v1`)
+
+Decision 2026-12-22. A `virtual-subject-v1` file names its `working_point` (`aln_v1` if it names
+none); the keys are those of `virtual-subject-v0` below. `virtual-subject-v0` files keep their
+meaning and run on `control_v0` unchanged.
+
+```yaml
+schema: virtual-subject-v1
+subject_id: pat-0007
+group: patient
+seed: 1007
+working_point: aln_v1            # or sl_v1, control_v0
+variation: {coupling: [0.90, 0.98]}
+perturbation:
+  - {parameter: Jei_max, factor: 0.7, nodes: "network:default", label: mild}
+```
+
+**Variation `threshold-v0`.** Both points sit just below the noise-free threshold of a collective
+alpha mode (leading mode −0.2 /s for SL, −0.4 /s for ALN). `jitter-v0`'s 5 % on coupling or J_ei
+would push many subjects over it: ALN J_ei ×1.05 on all regions already oscillates. So:
+- **Coupling** = u × the noise-free threshold, u drawn uniformly per subject from `coupling`
+  (default SL 0.95–0.98, ALN 0.90–0.98). Every unperturbed subject stays below threshold, and
+  subjects differ in how close they are to it, which sets FC strength.
+- **Node jitter**: each of `params` times exp(`sd` · z), z ~ N(0, 1) truncated at ±2 (`sd` 1 %).
+  SL: `a` and `f_node`; the worst case (u 0.98, both factors at −2 SD) is still damped (test).
+  ALN: none, because no ALN node parameter stays damped for a 1 % change in both directions
+  near ×1 (J_ei rises steeply; J_ie and τ_si are not damped at ×1.05). `node_sd` adds one
+  factor per node, as in `jitter-v0`.
+- **Covariate effects** act on node parameters or on `coupling` (which scales u). They can move a
+  subject over threshold; the record says where each subject is.
+
+**ALN hold.** The ALN threshold is measured with every coupling held (each region at its own
+uncoupled E rate), so a subject needs the hold at its own coupling. The package ships the holds
+for u = 0.85–1.00 in steps of 0.01 (`control/aln_v1_holds.csv`,
+`studies/control_models/aln_holds.py`); S2 interpolates linearly between them. Check: at four
+off-grid values the interpolated offset matches a direct hold to 2e-6 and holds the rates to
+≤ 0.005 Hz, as a direct hold does. Outside the table the hold is computed (about 14 s). Node
+variation and perturbations act on top of the healthy hold, as in `models.aln_point`.
+
+**Perturbations** change node parameters of the model:
+- ALN: any node parameter (`Jei_max`, `Jie_max`, `tau_si`, ...).
+- SL: `a` (damping; a factor > 1 damps more) and `f_node`. SL has no E and I.
+
+On ALN, mild regional changes of J_ei cross the noise-free threshold. In the default network
+J_ei ×0.8 and ×0.9 oscillate, and ×0.7 is the mildest damped factor; there the regions' E rate
+rises to about 25 Hz and they lose their alpha peak. So a study of mild J_ei changes on ALN
+studies a regime transition (criteria-v1 section 5). The ALN demo cohort uses ×0.7, 0.6 and 0.5.
+
+**The run.** The model's own start-up always runs (SL 5 s, ALN 7.2 s); `transient_s` is dropped
+after it, then the epochs. Signals are each model's readouts at 1 kHz:
+- MEG proxy: SL Re z; ALN the sum of absolute synaptic currents onto E (readouts v1);
+- BOLD at TR 0.72 s (`ei_shared.bold`): SL driven by |z|, ALN by the 1–45 Hz envelope of the MEG
+  proxy, with the first `bold_discard_s` dropped. No 2 s grid is needed.
+
+Noise: SL from `seed`; ALN from `network.chunk_seeds(seed, ...)`, one seed per 7.2 s chunk.
+
+**Outputs** as for `control_v0`, with these differences:
+- the activity columns of the features table are `mean_rate_e`, `sd_rate_e` (ALN, Hz) or
+  `mean_amp`, `sd_amp` (SL, |z|), in place of `mean_e`, `sd_e`; spectral features are of the MEG
+  proxy;
+- the subjects table has `coupling_fraction` and `coupling`; SL adds `growth_rate`,
+  `growth_freq_hz` and `damped` (the subject's noise-free leading mode, perturbation included);
+  ALN adds `hold` ("table" or "direct");
+- subject-level summaries: `aec_alpha_orth`, `aec_alpha_raw` (mean alpha envelope FC over the
+  epochs) and `bold_fc_mean` (with at least 20 volumes);
+- `near_linear` and `max_sd_e` (criteria-v0) are `control_v0` only.
+
+**Runtime** (4 × 10 s after 2 s): about 15 s per subject on one core for either model. The demo
+cohorts took 103 s (ALN, 18 subjects) and 80 s (SL, 12) on 6 cores. All SL demo subjects were
+damped (growth −0.3 /s for controls to −1.6 /s at a ×1.5 in the visual network).
+
+**Not for these models yet**: connectome jitter (`weight_sd`, `length_sd` would move the
+threshold; the schema refuses them). The whole run is held in memory, at its peak about 80 MB per
+simulated minute for either model, which matters only for long BOLD runs.
 
 ## The virtual subject (`virtual-subject-v0`)
 
@@ -193,8 +276,8 @@ traced Python memory.
   within the criteria.** See [Connectivity check](#connectivity-check) below.
 - **The parameters are far from published WC values**, and the peak sits high in alpha (see
   [control_v0.md](control_v0.md)).
-- **`jitter-v0`, the Yeo-7 assignment and the schema are provisional**, to be fixed at the kick-off
-  and by B7.
+- **`jitter-v0`, `threshold-v0`, the Yeo-7 assignment and the schema are provisional**, to be fixed
+  at the kick-off and by B7.
 
 ## Connectivity check
 
