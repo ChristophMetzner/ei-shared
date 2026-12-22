@@ -61,7 +61,10 @@ def test_schema_rejects_what_the_model_cannot_do():
         {"variation": {"coupling": [0.95, 1.0]}},
         {"variation": {"version": "jitter-v0"}},
         {"variation": {"params": ["a"]}},
-        {"working_point": "sl_v1", "connectome": {"weight_sd": 0.1}},
+        {"connectome": {"individual": 7}},
+        {"connectome": {"individual": "all"}},
+        {"connectome": {"weight_sd": -0.1}},
+        {"schema": "virtual-subject-v0", "connectome": {"individual": 0}},
         {
             "covariates": {"c": 1.0},
             "covariate_effects": [{"covariate": "c", "parameter": "K_gl", "slope": 1.0}],

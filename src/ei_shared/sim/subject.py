@@ -26,7 +26,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .. import network, signals, spectral
+from .. import connectomes, network, signals, spectral
 from ..control import THRESHOLDS
 from ..control import working_point as wp_mod
 from .regions import regions, resolve_nodes
@@ -96,8 +96,12 @@ def build(subject: Subject) -> Built:
     c = subject.connectome
     if c.weight_sd > 0 or c.length_sd > 0:
         rng_c = np.random.default_rng([subject.seed, 2])
-        params["Cmat"] = _jitter(np.asarray(params["Cmat"]), c.weight_sd, rng_c)
-        params["lengthMat"] = _jitter(np.asarray(params["lengthMat"]), c.length_sd, rng_c)
+        params["Cmat"], params["lengthMat"] = connectomes.jitter(
+            (np.asarray(params["Cmat"]), np.asarray(params["lengthMat"])),
+            c.weight_sd,
+            c.length_sd,
+            rng_c,
+        )
 
     # neurolib draws a random start on every call; draw it from the subject's own stream
     rng_i = np.random.default_rng([subject.seed, 4])
@@ -110,14 +114,6 @@ def build(subject: Subject) -> Built:
         arrays[pert.parameter][idx] = arrays[pert.parameter][idx] * pert.factor
         perturbed[k] = idx.tolist()
     return Built(params=params, node=arrays, factors=factors, perturbed=perturbed)
-
-
-def _jitter(m: np.ndarray, sd: float, rng: np.random.Generator) -> np.ndarray:
-    """Log-normal jitter of every entry; symmetric matrices stay symmetric."""
-    z = rng.standard_normal(m.shape)
-    if np.allclose(m, m.T):
-        z = (z + z.T) / np.sqrt(2)
-    return m * np.exp(sd * z) if sd > 0 else m.copy()
 
 
 def _chunks_ms(subject: Subject) -> tuple[list[float], int]:

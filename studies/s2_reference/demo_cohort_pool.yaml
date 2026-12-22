@@ -1,0 +1,21 @@
+# A small demonstration cohort for S2 with structural variation (not D3), on aln_v1: each
+# subject runs on one of neurolib's 7 individual HCP connectomes, drawn from its seed, and its
+# coupling is a fraction of that connectome's own threshold. 6 controls and 6 patients with
+# less inhibition onto E in the default network. About 1 min on 6 cores.
+# For random structure instead (or on top): connectome: {weight_sd: 0.25, length_sd: 0.1}; the
+# threshold is then computed per subject (sl_v1 about 10 s, aln_v1 about 5 min).
+cohort: s2-demo-pool
+seed: 20261223
+common:
+  schema: virtual-subject-v1
+  working_point: aln_v1
+  connectome: {individual: draw}
+  variation: {coupling: [0.90, 0.98]}
+  signals: {epochs: 4, epoch_s: 10, transient_s: 2}
+groups:
+  - {name: control, group: control, n: 6}
+  - name: default
+    group: patient
+    n: 6
+    perturbation:
+      - {parameter: Jei_max, factor: 0.7, label: mild, nodes: "network:default"}

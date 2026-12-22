@@ -61,7 +61,8 @@ if __name__ == "__main__":
     hold_err = np.array([grid[f][1]["hold_err"] for f in FRACTIONS])
     header = "fraction,hold_err_hz," + ",".join(f"offset_{i}" for i in range(offsets.shape[1]))
     table = np.column_stack([FRACTIONS, hold_err, offsets])
-    np.savetxt(out, table, delimiter=",", fmt="%.17g", header=header, comments="", newline="\n")
+    with open(out, "w", newline="") as fh:  # newline="" keeps LF on Windows
+        np.savetxt(fh, table, delimiter=",", fmt="%.17g", header=header, comments="", newline="\n")
     print(f"wrote {out.name}: {len(FRACTIONS)} fractions, max hold error {hold_err.max():.4f} Hz")
     for f, o, info in res:
         if f in FRACTIONS:

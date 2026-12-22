@@ -77,9 +77,20 @@ def _base_params() -> dict:
     return dict(ALNModel(Cmat=ds.Cmat, Dmat=ds.Dmat, seed=0).params)
 
 
-def params(c_gl: float, signal_v: float, node: dict | None = None, **extra) -> dict:
-    """Full neurolib parameter dict: network, node parameters, no noise unless in ``extra``."""
+Connectome = tuple[np.ndarray, np.ndarray]
+
+
+def params(
+    c_gl: float, signal_v: float, node: dict | None = None, conn: Connectome | None = None, **extra
+) -> dict:
+    """Full neurolib parameter dict: network, node parameters, no noise unless in ``extra``.
+
+    ``conn`` (weights, lengths in mm; :mod:`ei_shared.connectomes`) replaces the average
+    connectome.
+    """
     q = dict(_base_params())
+    if conn is not None:
+        q["Cmat"], q["lengthMat"] = (np.asarray(m, dtype=float) for m in conn)
     q.update(NODE if node is None else node)
     q.update({"c_gl": float(c_gl), "signalV": float(signal_v), "sigma_ou": 0.0})
     q.update(extra)
@@ -121,6 +132,7 @@ def hold(
     node: dict | None = None,
     tol_hz: float = 0.005,
     max_iter: int = 30,
+    conn: Connectome | None = None,
 ) -> tuple[np.ndarray, dict]:
     """Per-region E input offset (mV/ms) that keeps every region at its own uncoupled E rate.
 
@@ -129,7 +141,7 @@ def hold(
     region's uncoupled gain. Takes about 10 s.
     """
     r_star, gain = isolated(signal_v, node)
-    q = params(c_gl, signal_v, node)
+    q = params(c_gl, signal_v, node, conn)
     offset = np.zeros(q["N"])
     for it in range(max_iter):  # noqa: B007 - reported after the loop
         re, _, dt = run(q, SETTLE_MS, _ext(q, offset, 1))
@@ -151,6 +163,7 @@ def response(
     node: dict | None = None,
     held: bool = False,
     offset: np.ndarray | None = None,
+    conn: Connectome | None = None,
 ) -> dict:
     """Steady state and slowest mode (growth rate 1/s, frequency Hz) at one coupling, noise-free.
 
@@ -159,10 +172,10 @@ def response(
     ``state`` is "fixed_point", "limit_cycle" or "nan". ``held`` computes the hold for this
     point; a given ``offset`` is used as it is (e.g. a baseline hold kept under a perturbation).
     """
-    q = params(c_gl, signal_v, node)
+    q = params(c_gl, signal_v, node, conn)
     info = {}
     if held and offset is None:
-        offset, info = hold(c_gl, signal_v, node)
+        offset, info = hold(c_gl, signal_v, node, conn=conn)
     total = SETTLE_MS + RESP_MS
     re, ri, dt = run(q, total, _ext(q, offset, 1))
     n_samp = re.shape[1]
@@ -221,17 +234,22 @@ def response(
 
 
 def threshold(
-    signal_v: float, node: dict | None = None, lo: float = 0.0, hi: float = 0.3, tol: float = 0.002
+    signal_v: float,
+    node: dict | None = None,
+    lo: float = 0.0,
+    hi: float = 0.3,
+    tol: float = 0.002,
+    conn: Connectome | None = None,
 ) -> tuple[float, dict]:
     """Coupling c_gl at which the held network's slowest mode stops decaying (bisection).
 
     A point counts as above threshold if it oscillates by itself or its growth rate is >= 0.
     Returns the upper end of the final bracket and the response just below it.
     """
-    below = response(lo, signal_v, node=node, held=True)
+    below = response(lo, signal_v, node=node, held=True, conn=conn)
     while hi - lo > tol:
         mid = 0.5 * (lo + hi)
-        r = response(mid, signal_v, node=node, held=True)
+        r = response(mid, signal_v, node=node, held=True, conn=conn)
         if r["state"] == "fixed_point" and r["growth"] < 0:
             lo, below = mid, r
         else:
@@ -254,6 +272,7 @@ def simulate(
     total_s: float,
     syn_s: float = 0.0,
     chunk_seeds: Sequence[int] | None = None,
+    conn: Connectome | None = None,
 ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
     """E rates (Hz) at 1 kHz after a 7.2 s transient, float32, shape (regions, samples).
 
@@ -261,11 +280,12 @@ def simulate(
     100000 * seed + k, or ``chunk_seeds[k]`` if given (at least :func:`n_chunks_of` 32-bit
     seeds, e.g. from :func:`ei_shared.network.chunk_seeds`; then ``seed`` is not used). With
     syn_s > 0 also returns the synaptic input to E over the first syn_s seconds, float32, shape
-    (2, regions, samples): [0] Jee_max * seem, [1] Jei_max * seim (mV/ms).
+    (2, regions, samples): [0] Jee_max * seem, [1] Jei_max * seim (mV/ms). ``conn`` as in
+    :func:`params`.
     """
     from . import aln
 
-    q = params(c_gl, signal_v, node, sigma_ou=sigma_ou)
+    q = params(c_gl, signal_v, node, conn, sigma_ou=sigma_ou)
     q["ext_exc_current"] = 0.0 if offset is None else np.asarray(offset, dtype=float)[:, None]
     dt = float(q["dt"])
     every = int(round(1000.0 / (FS_OUT * dt)))
@@ -317,15 +337,16 @@ def readouts(
     total_s: float,
     discard_s: float = 20.0,
     chunk_seeds: Sequence[int] | None = None,
+    conn: Connectome | None = None,
 ) -> dict[str, np.ndarray]:
     """Readouts v1 of one run: "meg" (syn_abs, 1 kHz, float32), "bold" (TR 0.72 s), "rate_e".
 
     BOLD is driven by the 1-45 Hz Hilbert envelope of syn_abs (broadband band-limited power).
-    ``chunk_seeds`` as in :func:`simulate`.
+    ``chunk_seeds`` and ``conn`` as in :func:`simulate`.
     """
     e, s = simulate(
         node, c_gl, signal_v, offset, sigma_ou, seed, total_s, syn_s=total_s,
-        chunk_seeds=chunk_seeds,
+        chunk_seeds=chunk_seeds, conn=conn,
     )  # fmt: skip
     meg = syn_abs(s)
     del s

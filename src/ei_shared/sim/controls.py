@@ -9,6 +9,11 @@ Order of construction, as for control_v0 (:mod:`ei_shared.sim.subject`):
 3. covariate effects: ``exp(slope * value)`` per effect; "coupling" scales u;
 4. the perturbation: ``factor`` in the selected nodes (the ground truth).
 
+The structure: the average connectome, or an individual HCP connectome (named or drawn), with
+optional log-normal jitter of weights and lengths (:mod:`ei_shared.connectomes`). The threshold
+is that of the subject's own connectome: from the point (average), the pool table (individual)
+or computed (jittered: SL about 10 s, ALN about 5 min), so u keeps its meaning.
+
 ALN keeps the hold of the healthy point at the subject's coupling (from the package's hold
 table): it is the external input of the unperturbed network, so node variation and
 perturbations act on top of it, as in ``models.aln_point``.
@@ -17,7 +22,8 @@ Signals are each model's readouts: MEG proxy (SL Re z; ALN the sum of absolute s
 currents onto E) at 1 kHz and BOLD at TR 0.72 s (SL from |z|; ALN from the 1-45 Hz envelope of
 the MEG proxy). The model's own start-up (SL 5 s, ALN 7.2 s) always runs; ``transient_s`` is
 dropped after it. Random streams from the subject's ``seed``: the noise from ``seed`` (SL) or
-from ``network.chunk_seeds(seed, ...)`` (ALN chunks); the variation from ``(seed, 1)``.
+from ``network.chunk_seeds(seed, ...)`` (ALN chunks); the variation from ``(seed, 1)``; the
+connectome (drawn individual, then jitter of weights, then of lengths) from ``(seed, 2)``.
 """
 
 from __future__ import annotations
@@ -29,7 +35,7 @@ from typing import Any
 
 import numpy as np
 
-from .. import envelope_fc, network, spectral
+from .. import connectomes, envelope_fc, network, spectral
 from ..control import THRESHOLDS, models
 from .regions import resolve_nodes
 from .schema import TR_MODELS_S, Subject
@@ -48,6 +54,12 @@ class BuiltModel:
     perturbed: dict[int, list[int]] = field(default_factory=dict)  # perturbation -> nodes
     offset: np.ndarray | None = None  # ALN hold
     hold_source: str = ""
+    conn: tuple[np.ndarray, np.ndarray] | None = None  # None: the average connectome
+    connectome: str = "average"  # "average" or "hcp-<i>"
+    jittered: bool = False
+    threshold: float = 0.0  # noise-free threshold on the subject's connectome
+    threshold_ratio: float = 1.0  # ... relative to the point's (average connectome)
+    threshold_source: str = "point"  # "point", "table" or "computed"
 
 
 def _truncated(rng: np.random.Generator, sd: float, shape=()) -> np.ndarray:
@@ -78,15 +90,26 @@ def build_model(subject: Subject) -> BuiltModel:
         else:
             factors[e.parameter] = factors.get(e.parameter, 1.0) * f
 
+    cs = subject.connectome
+    rng_c = np.random.default_rng([subject.seed, 2])
+    individual = cs.individual
+    if individual == "draw":
+        individual = int(rng_c.integers(connectomes.N_HCP))
+    conn = None
+    if cs.jittered:
+        conn = connectomes.jitter(connectomes.get(individual), cs.weight_sd, cs.length_sd, rng_c)
+    elif individual is not None:
+        conn = connectomes.get(individual)
+    crit, crit_source = models.threshold(name, individual, conn if cs.jittered else None)
+    crit_point, _ = models.threshold(name)
+
     if fam == "sl":
         from .. import sl
 
         a, f_node = sl.node_arrays(rec["node"])
         arrays: dict[str, Any] = {"a": a, "f_node": f_node}
-        crit = float(rec["network"]["k_crit"])
     else:
         arrays = models.aln_node(name)
-        crit = float(rec["network"]["c_gl_crit"])
     for p, f in factors.items():
         _scale(arrays, p, f)
     for p, f in node_factors.items():
@@ -101,7 +124,9 @@ def build_model(subject: Subject) -> BuiltModel:
 
     offset, source = None, ""
     if fam == "aln" and rec["network"]["hold"]:
-        offset, source = models.aln_hold(fraction, name)
+        offset, source = models.aln_hold(
+            fraction, name, individual, conn if cs.jittered else None, crit
+        )
     return BuiltModel(
         family=fam,
         arrays=arrays,
@@ -111,6 +136,12 @@ def build_model(subject: Subject) -> BuiltModel:
         perturbed=perturbed,
         offset=offset,
         hold_source=source,
+        conn=conn,
+        connectome=connectomes.label(individual),
+        jittered=cs.jittered,
+        threshold=crit,
+        threshold_ratio=crit / crit_point,
+        threshold_source=crit_source,
     )
 
 
@@ -127,7 +158,7 @@ def _run(subject: Subject, b: BuiltModel) -> dict[str, Any]:
             b.arrays["a"], b.arrays["f_node"], b.coupling, float(net["md_ms"]),
             float(net["beta"]), s.run_s, subject.seed,
             transient_s=float(rec["analysis"]["transient_s"]) + s.transient_s,
-            coupling=net["coupling"],
+            coupling=net["coupling"], conn=b.conn,
         )  # fmt: skip
         out = {
             "meg": sl.meg(z).astype(np.float32),
@@ -136,8 +167,9 @@ def _run(subject: Subject, b: BuiltModel) -> dict[str, Any]:
         }
         del z
         growth, freq = sl.growth_rate(
-            b.arrays["a"], b.arrays["f_node"], b.coupling, float(net["md_ms"]), net["coupling"]
-        )
+            b.arrays["a"], b.arrays["f_node"], b.coupling, float(net["md_ms"]), net["coupling"],
+            conn=b.conn,
+        )  # fmt: skip
         out["diag"] = {
             "beta": float(net["beta"]),
             "growth_rate": growth,
@@ -155,11 +187,13 @@ def _run(subject: Subject, b: BuiltModel) -> dict[str, Any]:
     if s.bold_s > 0:
         r = aln_network.readouts(
             *args, subject.seed, total, discard_s=s.transient_s + s.bold_discard_s,
-            chunk_seeds=seeds,
+            chunk_seeds=seeds, conn=b.conn,
         )  # fmt: skip
         meg, rate, bold = r["meg"], r["rate_e"], r["bold"]
     else:
-        rate, syn = aln_network.simulate(*args, subject.seed, total, syn_s=total, chunk_seeds=seeds)
+        rate, syn = aln_network.simulate(
+            *args, subject.seed, total, syn_s=total, chunk_seeds=seeds, conn=b.conn
+        )
         meg, bold = aln_network.syn_abs(syn), None
         del syn
     return {
@@ -220,6 +254,11 @@ def simulate(subject: Subject, keep_raw: bool | None = None):
         "variation_sd": subject.variation.sd,
         "coupling_fraction": b.fraction,
         "coupling": b.coupling,
+        "connectome": b.connectome,
+        "connectome_jittered": b.jittered,
+        "threshold": b.threshold,
+        "threshold_ratio": b.threshold_ratio,
+        "threshold_source": b.threshold_source,
         **{f"factor_{p}": f for p, f in b.factors.items()},
         **{f"cov_{k}": v for k, v in subject.covariates.items()},
         "n_perturbed_nodes": int(mask.sum()),
